@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   collection,
   limit,
@@ -91,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     await signOut();
-    navigate('/login');
+    navigate('/');
   };
 
   return (
@@ -384,8 +385,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         )}
 
-        {/* Active Page Content */}
-        <main className="flex-1 pb-20 lg:pb-8">{children}</main>
+        {/* Active Page Content with smooth transition */}
+        <main className="flex-1 pb-20 lg:pb-8">
+          <motion.div
+            key={path}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {children}
+          </motion.div>
+        </main>
       </div>
     </div>
   );

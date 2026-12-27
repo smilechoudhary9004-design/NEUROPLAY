@@ -226,6 +226,24 @@ export async function ensureUserProfile(params: {
   }
 }
 
+export async function isUsernameAvailable(
+  username: string,
+  excludeUid?: string
+): Promise<boolean> {
+  const lower = sanitizeUsername(username).toLowerCase();
+  const q = query(
+    collection(db, 'publicProfiles'),
+    where('usernameLower', '==', lower),
+    limit(2)
+  );
+  const snap = await getDocs(q);
+  if (snap.empty) return true;
+  if (excludeUid) {
+    return snap.docs.every((d) => d.id === excludeUid);
+  }
+  return false;
+}
+
 export async function updateProfileInfo(
   uid: string,
   updates: { displayName: string; username: string; avatarId: string; bio: string }
@@ -233,6 +251,12 @@ export async function updateProfileInfo(
   const safeUsername = sanitizeUsername(updates.username);
   const safeName = updates.displayName.trim().slice(0, 80) || safeUsername;
   const safeBio = updates.bio.trim().slice(0, 300);
+
+  const available = await isUsernameAvailable(safeUsername, uid);
+  if (!available) {
+    throw new Error('That username is already taken. Please choose another username.');
+  }
+
   try {
     await Promise.all([
       updateDoc(doc(db, 'users', uid), {

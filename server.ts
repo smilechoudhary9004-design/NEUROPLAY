@@ -322,25 +322,35 @@ function startMatch(room: ServerRoom) {
         clearInterval(room.countdownTimer);
         room.countdownTimer = null;
       }
-      room.status = 'playing';
-      room.matchStartedAt = Date.now();
+      // Broadcast synchronized PLAY! beat before revealing the first round
+      broadcastRoom(room.roomCode, {
+        type: 'match:countdown',
+        roomCode: room.roomCode,
+        seconds: 0,
+        room: serializeRoom(room),
+      });
 
-      if (room.gameId === 'memory' && room.matchPayload?.memoryDeck) {
-        const limitSec = room.matchPayload.timePerQuestionSec;
-        broadcastRoom(room.roomCode, {
-          type: 'match:memory_start',
-          roomCode: room.roomCode,
-          deck: room.matchPayload.memoryDeck,
-          timeLimitSec: limitSec,
-          room: serializeRoom(room),
-        });
-        room.questionTimer = setTimeout(() => {
-          finishMatch(room);
-        }, limitSec * 1000);
-      } else {
-        emitNextQuestion(room);
-      }
-      broadcastPublicRooms();
+      room.questionTimer = setTimeout(() => {
+        room.status = 'playing';
+        room.matchStartedAt = Date.now();
+
+        if (room.gameId === 'memory' && room.matchPayload?.memoryDeck) {
+          const limitSec = room.matchPayload.timePerQuestionSec;
+          broadcastRoom(room.roomCode, {
+            type: 'match:memory_start',
+            roomCode: room.roomCode,
+            deck: room.matchPayload.memoryDeck,
+            timeLimitSec: limitSec,
+            room: serializeRoom(room),
+          });
+          room.questionTimer = setTimeout(() => {
+            finishMatch(room);
+          }, limitSec * 1000);
+        } else {
+          emitNextQuestion(room);
+        }
+        broadcastPublicRooms();
+      }, 550);
     }
   }, 1000);
 }

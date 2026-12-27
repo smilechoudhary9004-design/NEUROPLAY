@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -18,6 +19,7 @@ import { auth, testFirestoreConnection } from '@/src/lib/firebase';
 import { startRtdbPresence } from '@/src/lib/presence';
 import {
   ensureUserProfile,
+  isUsernameAvailable,
   setOnlineStatus,
   type PublicProfile,
   type UserPrivate,
@@ -29,6 +31,8 @@ interface AuthContextValue {
   privateAccount: UserPrivate | null;
   isConfigured: boolean;
   isReady: boolean;
+  justAuthenticated: 'login' | 'signup' | null;
+  clearJustAuthenticated: () => void;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string, rememberMe: boolean) => Promise<void>;
   signUpWithEmail: (params: {
@@ -49,6 +53,8 @@ const AuthContext = createContext<AuthContextValue>({
   privateAccount: null,
   isConfigured: true,
   isReady: false,
+  justAuthenticated: null,
+  clearJustAuthenticated: () => {},
   loginWithGoogle: async () => {},
   loginWithEmail: async () => {},
   signUpWithEmail: async () => {},
@@ -86,6 +92,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [privateAccount, setPrivateAccount] = useState<UserPrivate | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [justAuthenticated, setJustAuthenticated] = useState<'login' | 'signup' | null>(null);
+  const clearJustAuthenticated = useCallback(() => setJustAuthenticated(null), []);
 
   const hydrateProfile = useCallback(async (user: User, preferredUsername?: string) => {
     const result = await ensureUserProfile({
@@ -135,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       provider.setCustomParameters({ prompt: 'select_account' });
       const cred = await signInWithPopup(auth, provider);
       await hydrateProfile(cred.user);
+      setJustAuthenticated('login');
     } catch (error) {
       throw new Error(formatAuthError(error));
     }
@@ -148,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       await hydrateProfile(cred.user);
+      setJustAuthenticated('login');
     } catch (error) {
       throw new Error(formatAuthError(error));
     }
@@ -165,9 +175,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         params.email.trim(),
         params.password
       );
+      // Verify username uniqueness once authenticated (never weakening Firestore rules for guests)
+      const available = await isUsernameAvailable(params.username.trim());
+      if (!available) {
+        await deleteUser(cred.user).catch(() => {});
+        throw new Error('That username is already taken. Please choose another username.');
+      }
       await updateProfile(cred.user, { displayName: params.fullName.trim() });
       await sendEmailVerification(cred.user).catch(() => {});
       await hydrateProfile(cred.user, params.username.trim());
+      setJustAuthenticated('signup');
     } catch (error) {
       throw new Error(formatAuthError(error));
     }
@@ -209,6 +226,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         privateAccount,
         isConfigured: true,
         isReady,
+        justAuthenticated,
+        clearJustAuthenticated,
         loginWithGoogle,
         loginWithEmail,
         signUpWithEmail,

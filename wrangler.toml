@@ -1,10 +1,16 @@
 name = "neuroplay"
-compatibility_date = "2026-12-01"
+compatibility_date = "2025-02-01"
 pages_build_output_dir = "dist"
 
+# Deployment target: Cloudflare Pages (NOT Workers)
+# Build command:          npm run build:pages
+# Build output directory: dist
+# Deploy command:         npx wrangler pages deploy dist
+#   (leave Deploy command blank if using native Cloudflare Pages Git integration)
+#
 # Configure these variables in Cloudflare Dashboard -> Pages -> Settings -> Environment Variables
 # Public variable:
-#   FIREBASE_PROJECT_ID = "your-firebase-project-id"
+#   FIREBASE_PROJECT_ID = "startup-tractor-r4flp"
 # Encrypted secrets (never commit values):
 #   LIVEKIT_URL         = "wss://your-project.livekit.cloud"
 #   LIVEKIT_API_KEY     = "your-livekit-api-key"

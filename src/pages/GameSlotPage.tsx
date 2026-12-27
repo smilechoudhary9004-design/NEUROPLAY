@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Play, Users } from 'lucide-react';
 import { getGameBySlug } from '@/src/data/games';
 import { GK_CATEGORIES, selectGkRound } from '@/src/games/data/gkQuestions';
@@ -9,9 +10,12 @@ import { WordQuestGame } from '@/src/games/WordQuestGame';
 import { MemoryMatchGame } from '@/src/games/MemoryMatchGame';
 import { LogicDetectiveGame } from '@/src/games/LogicDetectiveGame';
 import { GameResultPanel } from '@/src/games/GameResultPanel';
+import { NeuralActivationLoader } from '@/src/components/NeuralActivationLoader';
+import { GameStartCountdown } from '@/src/components/GameStartCountdown';
 import { recordMatchResult } from '@/src/services/firestoreService';
 import { useAuth } from '@/src/components/AuthContext';
 import { useRealtime } from '@/src/components/RealtimeContext';
+import { useSound } from '@/src/components/SoundContext';
 import { useToast } from '@/src/components/ToastContext';
 import { Link, useRouter } from '@/src/components/Router';
 import type {
@@ -28,19 +32,47 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
   const game = getGameBySlug(slug);
   const { profile } = useAuth();
   const { createRoom } = useRealtime();
+  const { playClick, playNeuralActivation } = useSound();
   const { notify } = useToast();
   const { navigate } = useRouter();
 
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('easy');
   const [gkCategory, setGkCategory] = useState<string>('All Categories');
   const [wordMode, setWordMode] = useState<WordQuestMode>('scramble');
-  const [phase, setPhase] = useState<'setup' | 'playing' | 'result'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'loading' | 'countdown' | 'playing' | 'result'>('setup');
+  const [loadProgress, setLoadProgress] = useState(0);
+  const [loadMessage, setLoadMessage] = useState('INITIALIZING GAME ENGINE...');
   const [roundKey, setRoundKey] = useState(0);
   const [result, setResult] = useState<GameResultSummary | null>(null);
   const [savedToCloud, setSavedToCloud] = useState(false);
 
+  // Brief real-stage neural initialization before countdown starts
+  useEffect(() => {
+    if (phase !== 'loading') return;
+    setLoadProgress(25);
+    setLoadMessage('INITIALIZING GAME ENGINE...');
+    playNeuralActivation();
+    const t1 = window.setTimeout(() => {
+      setLoadProgress(68);
+      setLoadMessage('PREPARING YOUR CHALLENGE...');
+    }, 340);
+    const t2 = window.setTimeout(() => {
+      setLoadProgress(92);
+      setLoadMessage('GETTING YOUR BRAIN READY...');
+    }, 680);
+    const t3 = window.setTimeout(() => {
+      setPhase('countdown');
+    }, 980);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
   const quizItems: UnifiedQuizItem[] = useMemo(() => {
-    if (!game || phase !== 'playing') return [];
+    if (!game || (phase !== 'playing' && phase !== 'countdown')) return [];
     if (game.id === 'gk') {
       return selectGkRound(difficulty, gkCategory, 6).map((q) => ({
         id: q.id,
@@ -119,9 +151,10 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
   };
 
   const handleStartSolo = () => {
+    playClick();
     setResult(null);
     setRoundKey((k) => k + 1);
-    setPhase('playing');
+    setPhase('loading');
   };
 
   const handleStartMultiplayer = () => {
@@ -335,6 +368,26 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
           )}
         </div>
       )}
+
+      <AnimatePresence>
+        {phase === 'loading' && (
+          <NeuralActivationLoader
+            key="solo-loader"
+            fullScreen
+            gameId={game.id}
+            message={loadMessage}
+            progress={loadProgress}
+          />
+        )}
+        {phase === 'countdown' && (
+          <GameStartCountdown
+            key="solo-countdown"
+            gameTitle={game.title}
+            gameId={game.id}
+            onComplete={() => setPhase('playing')}
+          />
+        )}
+      </AnimatePresence>
 
       {phase === 'result' && result && (
         <div className="mt-6">

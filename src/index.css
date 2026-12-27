@@ -292,7 +292,7 @@ html[data-theme="light"] [class*="from-[#06040C]"] {
 }
 
 /* High-contrast readable text mapped for light mode */
-html[data-theme="light"] [class*="text-[#F1EFFA]"]:not(.btn-neon-primary):not(.bg-rose-600):not(.bg-\[#18A387\]) {
+html[data-theme="light"] [class*="text-[#F1EFFA]"]:not(.btn-neon-primary):not(.bg-rose-600):not([class*="bg-[#18A387]"]) {
   color: #141224 !important;
 }
 html[data-theme="light"] [class*="text-[#E2DFEE]"] {
@@ -315,8 +315,14 @@ html[data-theme="light"] [class*="text-[#8E89A8]"] {
 html[data-theme="light"] [class*="text-[#27E6EC]"] {
   color: #0E7490 !important;
 }
+html[data-theme="light"] [class*="text-[#9B5CF6]"] {
+  color: #6D28D9 !important;
+}
 html[data-theme="light"] [class*="text-[#5AA5CD]"] {
   color: #0369A1 !important;
+}
+html[data-theme="light"] [class*="bg-[#06040C]/9"] {
+  background-color: rgba(244, 245, 250, 0.94) !important;
 }
 html[data-theme="light"] [class*="text-[#18A387]"] {
   color: #0F766E !important;

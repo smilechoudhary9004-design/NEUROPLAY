@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import {
   Check,
   Clock,
@@ -21,6 +22,8 @@ import { useRealtime } from '@/src/components/RealtimeContext';
 import { useToast } from '@/src/components/ToastContext';
 import { AvatarBadge } from '@/src/components/AvatarBadge';
 import { VoiceChatPanel } from '@/src/components/VoiceChatPanel';
+import { GameStartCountdown } from '@/src/components/GameStartCountdown';
+import { NeuralActivationLoader } from '@/src/components/NeuralActivationLoader';
 import type { DifficultyLevel, GameId } from '@/src/games/types';
 
 export function RoomsPage() {
@@ -194,15 +197,29 @@ export function RoomsPage() {
           </button>
         </div>
 
-        {/* Countdown Overlay */}
-        {countdown !== null && (
-          <div className="glass-panel mt-6 flex flex-col items-center justify-center rounded-3xl py-20 text-center">
-            <p className="text-sm font-medium text-[#27E6EC]">Match Starting In</p>
-            <p className="mt-2 font-mono text-8xl font-bold tabular-nums text-[#F1EFFA]">
-              {countdown}
-            </p>
-          </div>
-        )}
+        {/* Synchronized Multiplayer Countdown Overlay (driven by server match:countdown) */}
+        <AnimatePresence>
+          {countdown !== null && (
+            <GameStartCountdown
+              key="mp-countdown"
+              gameTitle={activeGameDef.title}
+              gameId={activeRoom.gameId}
+              externalCount={countdown}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Neural Activation Loader while server delivers first round */}
+        {activeRoom.status === 'playing' &&
+          !activeQuestion &&
+          !(activeRoom.gameId === 'memory' && memoryDeck) && (
+            <div className="mt-6">
+              <NeuralActivationLoader
+                gameId={activeRoom.gameId}
+                message="SYNCHRONIZING PLAYERS..."
+              />
+            </div>
+          )}
 
         {/* Active Match: Quiz / Word / Logic */}
         {activeRoom.status === 'playing' && activeQuestion && questionMeta && (

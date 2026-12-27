@@ -3,21 +3,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { RouterProvider, useRouter } from '@/src/components/Router';
 import { AuthProvider, useAuth } from '@/src/components/AuthContext';
 import { ThemeProvider } from '@/src/components/ThemeContext';
+import { SoundProvider } from '@/src/components/SoundContext';
 import { ToastProvider } from '@/src/components/ToastContext';
 import { RealtimeProvider } from '@/src/components/RealtimeContext';
 import { AppShell } from '@/src/components/AppShell';
 import { Navbar } from '@/src/components/Navbar';
 import { Footer } from '@/src/components/Footer';
-import { HomePage } from '@/src/pages/HomePage';
+import { NeuralActivationLoader } from '@/src/components/NeuralActivationLoader';
+import { WelcomeBackBanner } from '@/src/components/WelcomeBackBanner';
+import { WelcomeExperience } from '@/src/pages/WelcomeExperience';
 import { GamesPage } from '@/src/pages/GamesPage';
 import { GameSlotPage } from '@/src/pages/GameSlotPage';
 import { AboutPage } from '@/src/pages/AboutPage';
 import { ContactPage } from '@/src/pages/ContactPage';
-import { LoginPage } from '@/src/pages/LoginPage';
-import { SignUpPage } from '@/src/pages/SignUpPage';
 import { DashboardPage } from '@/src/pages/DashboardPage';
 import { FriendsPage } from '@/src/pages/FriendsPage';
 import { GroupsPage } from '@/src/pages/GroupsPage';
@@ -27,56 +29,54 @@ import { SettingsPage } from '@/src/pages/SettingsPage';
 import { TermsPage } from '@/src/pages/TermsPage';
 import { PrivacyPage } from '@/src/pages/PrivacyPage';
 
-const PROTECTED_ROUTES = new Set([
-  '/dashboard',
-  '/friends',
-  '/groups',
-  '/rooms',
-  '/profile',
-  '/settings',
-]);
-
-function LoadingScreen() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-[#06040C] text-[#F1EFFA]">
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#9B5CF6]/30 border-t-[#27E6EC]" />
-        <p className="font-display text-sm tracking-wide text-[#A39FBD]">
-          Loading NEUROPLAY…
-        </p>
-      </div>
-    </div>
-  );
-}
+const PUBLIC_INFO_ROUTES = new Set(['/about', '/contact', '/terms', '/privacy']);
 
 function AppRoutes() {
   const { path } = useRouter();
-  const { profile, isReady } = useAuth();
+  const { profile, isReady, justAuthenticated, clearJustAuthenticated } = useAuth();
 
   if (!isReady) {
-    return <LoadingScreen />;
-  }
-
-  const normalizedPath = path || '/';
-  const isProtected = PROTECTED_ROUTES.has(normalizedPath);
-
-  if (isProtected && !profile) {
     return (
-      <div className="flex min-h-screen flex-col bg-[#06040C] text-[#F1EFFA]">
-        <Navbar />
-        <main className="flex-1">
-          <LoginPage />
-        </main>
-        <Footer />
-      </div>
+      <NeuralActivationLoader
+        fullScreen
+        message="ACTIVATING NEURAL NETWORK..."
+      />
     );
   }
 
-  const renderPage = () => {
-    if (normalizedPath === '/') {
-      return profile ? <DashboardPage /> : <HomePage />;
+  const normalizedPath = path || '/';
+
+  // Unauthenticated experience: Welcome screen + Glass Shatter Login / Sign Up
+  if (!profile) {
+    if (PUBLIC_INFO_ROUTES.has(normalizedPath)) {
+      const renderInfo = () => {
+        if (normalizedPath === '/about') return <AboutPage />;
+        if (normalizedPath === '/contact') return <ContactPage />;
+        if (normalizedPath === '/terms') return <TermsPage />;
+        return <PrivacyPage />;
+      };
+      return (
+        <div className="flex min-h-screen flex-col bg-[#06040C] text-[#F1EFFA]">
+          <Navbar />
+          <main className="flex-1">{renderInfo()}</main>
+          <Footer />
+        </div>
+      );
     }
-    if (normalizedPath === '/dashboard') {
+
+    const initialMode =
+      normalizedPath === '/login'
+        ? 'login'
+        : normalizedPath === '/signup'
+          ? 'signup'
+          : 'welcome';
+
+    // All dashboard, games, friends, groups, rooms, profile, and settings routes require auth
+    return <WelcomeExperience initialMode={initialMode} />;
+  }
+
+  const renderAuthenticatedPage = () => {
+    if (normalizedPath === '/' || normalizedPath === '/dashboard' || normalizedPath === '/login' || normalizedPath === '/signup') {
       return <DashboardPage />;
     }
     if (normalizedPath === '/games') {
@@ -107,46 +107,47 @@ function AppRoutes() {
     if (normalizedPath === '/contact') {
       return <ContactPage />;
     }
-    if (normalizedPath === '/login') {
-      return profile ? <DashboardPage /> : <LoginPage />;
-    }
-    if (normalizedPath === '/signup') {
-      return profile ? <DashboardPage /> : <SignUpPage />;
-    }
     if (normalizedPath === '/terms') {
       return <TermsPage />;
     }
     if (normalizedPath === '/privacy') {
       return <PrivacyPage />;
     }
-    return profile ? <DashboardPage /> : <HomePage />;
+    return <DashboardPage />;
   };
 
-  if (profile) {
-    return <AppShell>{renderPage()}</AppShell>;
-  }
-
   return (
-    <div className="flex min-h-screen flex-col bg-[#06040C] text-[#F1EFFA]">
-      <Navbar />
-      <main className="flex-1">{renderPage()}</main>
-      <Footer />
-    </div>
+    <>
+      <AppShell>{renderAuthenticatedPage()}</AppShell>
+      <AnimatePresence>
+        {justAuthenticated && (
+          <WelcomeBackBanner
+            profile={profile}
+            isNewAccount={justAuthenticated === 'signup'}
+            onDone={clearJustAuthenticated}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <RouterProvider>
-        <AuthProvider>
-          <ToastProvider>
-            <RealtimeProvider>
-              <AppRoutes />
-            </RealtimeProvider>
-          </ToastProvider>
-        </AuthProvider>
-      </RouterProvider>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <SoundProvider>
+          <RouterProvider>
+            <AuthProvider>
+              <ToastProvider>
+                <RealtimeProvider>
+                  <AppRoutes />
+                </RealtimeProvider>
+              </ToastProvider>
+            </AuthProvider>
+          </RouterProvider>
+        </SoundProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

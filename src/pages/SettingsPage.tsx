@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Mail, Palette, ShieldCheck, Radio } from 'lucide-react';
+import { CheckCircle2, Mail, Palette, ShieldCheck, Radio, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '@/src/components/AuthContext';
+import { useSound } from '@/src/components/SoundContext';
 import { useToast } from '@/src/components/ToastContext';
 import { ThemeToggle } from '@/src/components/ThemeToggle';
 import { BRAND } from '@/src/config/brand';
 
 export function SettingsPage() {
   const { firebaseUser, profile, resendVerification, sendResetEmail } = useAuth();
+  const { soundEnabled, setSoundEnabled, playClick } = useSound();
   const { notify } = useToast();
   const [voiceStatus, setVoiceStatus] = useState<{
     loading: boolean;
@@ -59,6 +61,50 @@ export function SettingsPage() {
               </div>
             </div>
             <ThemeToggle variant="segmented" />
+          </div>
+        </section>
+
+        <section className="glass-panel rounded-2xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              {soundEnabled ? (
+                <Volume2 className="mt-0.5 h-5 w-5 text-[#27E6EC]" />
+              ) : (
+                <VolumeX className="mt-0.5 h-5 w-5 text-[#8E89A8]" />
+              )}
+              <div>
+                <h2 className="font-display text-base font-semibold text-[#F1EFFA]">
+                  Sound Effects
+                </h2>
+                <p className="mt-1 text-xs text-[#A39FBD]">
+                  Optional glass shatter, neural activation, button click, and countdown sounds. Off by default.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundEnabled}
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                if (next) playClick();
+                notify(next ? 'Sound effects enabled.' : 'Sound effects muted.', 'info');
+              }}
+              className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors ${
+                soundEnabled
+                  ? 'border-[#27E6EC]/70 bg-[#27E6EC]/25'
+                  : 'border-[#6F71A1]/35 bg-[#0B0714]'
+              }`}
+            >
+              <span
+                className={`inline-block h-6 w-6 rounded-full transition-transform ${
+                  soundEnabled
+                    ? 'translate-x-7 bg-[#27E6EC] shadow-[0_0_12px_rgba(39,230,236,0.75)]'
+                    : 'translate-x-1 bg-[#8E89A8]'
+                }`}
+              />
+            </button>
           </div>
         </section>
 

@@ -49,9 +49,17 @@ Copy `.env.example` for local development, or configure these in **Cloudflare Da
 
 ## Cloudflare Pages Deployment
 
+This project targets **Cloudflare Pages** (not Workers) because `functions/api/*` are Pages Functions and `vite build` outputs a static SPA to `dist/`.
+
+- **Build command**: `npm run build:pages` *(or `npm run build`)*
+- **Build output directory**: `dist`
+- **Deploy command**: `npx wrangler pages deploy dist` *(leave blank if using native Cloudflare Pages Git integration; do **not** use `npx wrangler deploy`, which is for Workers)*
+
+CLI deploy:
+
 ```bash
 npm install
-npm run build
+npm run build:pages
 npx wrangler pages deploy dist
 ```
 
