@@ -1,0 +1,435 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Entity validation blueprints
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'username', 'displayName', 'avatarId', 'bio', 'blockedUserIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'username', 'displayName', 'avatarId', 'bio', 'blockedUserIds', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.username, 3, 24)
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && isValidString(data.displayName, 1, 80)
+        && isValidString(data.avatarId, 1, 40)
+        && isValidString(data.bio, 0, 300)
+        && data.blockedUserIds is list
+        && data.blockedUserIds.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'username', 'usernameLower', 'displayName', 'avatarId', 'bio',
+        'onlineStatus', 'totalMatches', 'totalWins', 'totalLosses', 'totalDraws',
+        'totalPoints', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'uid', 'username', 'usernameLower', 'displayName', 'avatarId', 'bio',
+        'onlineStatus', 'totalMatches', 'totalWins', 'totalLosses', 'totalDraws',
+        'totalPoints', 'createdAt', 'updatedAt'
+      ])
+        && data.uid == userId
+        && isValidString(data.username, 3, 24)
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && isValidString(data.usernameLower, 3, 24)
+        && data.usernameLower.matches('^[a-z0-9_]+$')
+        && isValidString(data.displayName, 1, 80)
+        && isValidString(data.avatarId, 1, 40)
+        && isValidString(data.bio, 0, 300)
+        && data.onlineStatus in ['online', 'offline', 'in-game']
+        && isValidNonNegNumber(data.totalMatches, 100000)
+        && isValidNonNegNumber(data.totalWins, 100000)
+        && isValidNonNegNumber(data.totalLosses, 100000)
+        && isValidNonNegNumber(data.totalDraws, 100000)
+        && isValidNonNegNumber(data.totalPoints, 100000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, requestId) {
+      return data.keys().hasAll([
+        'requestId', 'senderId', 'senderName', 'senderUsername', 'senderAvatar',
+        'receiverId', 'receiverName', 'receiverUsername', 'receiverAvatar',
+        'status', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'requestId', 'senderId', 'senderName', 'senderUsername', 'senderAvatar',
+        'receiverId', 'receiverName', 'receiverUsername', 'receiverAvatar',
+        'status', 'createdAt', 'updatedAt'
+      ])
+        && data.requestId == requestId
+        && isValidId(data.senderId)
+        && isValidId(data.receiverId)
+        && data.senderId != data.receiverId
+        && isValidString(data.senderName, 1, 80)
+        && isValidString(data.senderUsername, 1, 24)
+        && isValidString(data.senderAvatar, 1, 40)
+        && isValidString(data.receiverName, 1, 80)
+        && isValidString(data.receiverUsername, 1, 24)
+        && isValidString(data.receiverAvatar, 1, 40)
+        && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data, friendshipId) {
+      return data.keys().hasAll(['friendshipId', 'userIds', 'createdAt'])
+        && data.keys().hasOnly(['friendshipId', 'userIds', 'createdAt'])
+        && data.friendshipId == friendshipId
+        && data.userIds is list
+        && data.userIds.size() == 2
+        && data.userIds[0] is string
+        && data.userIds[1] is string
+        && data.userIds[0] != data.userIds[1]
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data, groupId) {
+      return data.keys().hasAll([
+        'groupId', 'groupName', 'description', 'accentColor',
+        'ownerId', 'memberIds', 'adminIds', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'groupId', 'groupName', 'description', 'accentColor',
+        'ownerId', 'memberIds', 'adminIds', 'createdAt', 'updatedAt'
+      ])
+        && data.groupId == groupId
+        && isValidString(data.groupName, 2, 60)
+        && isValidString(data.description, 0, 300)
+        && isValidString(data.accentColor, 4, 20)
+        && isValidId(data.ownerId)
+        && data.memberIds is list
+        && data.memberIds.size() >= 1
+        && data.memberIds.size() <= 50
+        && data.memberIds[0] is string
+        && data.adminIds is list
+        && data.adminIds.size() >= 1
+        && data.adminIds.size() <= 20
+        && data.ownerId in data.adminIds
+        && data.ownerId in data.memberIds
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupInvitation(data, inviteId) {
+      return data.keys().hasAll([
+        'inviteId', 'groupId', 'groupName', 'senderId', 'senderName',
+        'receiverId', 'status', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'inviteId', 'groupId', 'groupName', 'senderId', 'senderName',
+        'receiverId', 'status', 'createdAt', 'updatedAt'
+      ])
+        && data.inviteId == inviteId
+        && isValidId(data.groupId)
+        && isValidString(data.groupName, 2, 60)
+        && isValidId(data.senderId)
+        && isValidString(data.senderName, 1, 80)
+        && isValidId(data.receiverId)
+        && data.senderId != data.receiverId
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameStat(data, statId) {
+      return data.keys().hasAll([
+        'statId', 'uid', 'gameId', 'soloPlayed', 'multiPlayed',
+        'wins', 'losses', 'draws', 'totalScore', 'bestScore', 'bestTimeSec', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'statId', 'uid', 'gameId', 'soloPlayed', 'multiPlayed',
+        'wins', 'losses', 'draws', 'totalScore', 'bestScore', 'bestTimeSec', 'updatedAt'
+      ])
+        && data.statId == statId
+        && isValidId(data.uid)
+        && data.gameId in ['gk', 'math', 'english', 'word', 'memory', 'logic']
+        && isValidNonNegNumber(data.soloPlayed, 100000)
+        && isValidNonNegNumber(data.multiPlayed, 100000)
+        && isValidNonNegNumber(data.wins, 100000)
+        && isValidNonNegNumber(data.losses, 100000)
+        && isValidNonNegNumber(data.draws, 100000)
+        && isValidNonNegNumber(data.totalScore, 100000000)
+        && isValidNonNegNumber(data.bestScore, 1000000)
+        && isValidNonNegNumber(data.bestTimeSec, 86400)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatchHistory(data, recordId) {
+      return data.keys().hasAll([
+        'recordId', 'uid', 'gameId', 'mode', 'difficulty',
+        'score', 'accuracy', 'durationSec', 'outcome', 'roomCode', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+        'recordId', 'uid', 'gameId', 'mode', 'difficulty',
+        'score', 'accuracy', 'durationSec', 'outcome', 'roomCode', 'createdAt'
+      ])
+        && data.recordId == recordId
+        && isValidId(data.uid)
+        && data.gameId in ['gk', 'math', 'english', 'word', 'memory', 'logic']
+        && data.mode in ['solo', 'multiplayer']
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && isValidNonNegNumber(data.score, 100000)
+        && isValidNonNegNumber(data.accuracy, 100)
+        && isValidNonNegNumber(data.durationSec, 86400)
+        && data.outcome in ['completed', 'win', 'loss', 'draw']
+        && isValidString(data.roomCode, 0, 16)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+        'notificationId', 'receiverId', 'senderId', 'type',
+        'title', 'message', 'targetPath', 'read', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+        'notificationId', 'receiverId', 'senderId', 'type',
+        'title', 'message', 'targetPath', 'read', 'createdAt'
+      ])
+        && data.notificationId == notificationId
+        && isValidId(data.receiverId)
+        && isValidId(data.senderId)
+        && data.type in ['friend_request', 'friend_accepted', 'group_invite', 'room_invite', 'game_invite', 'group_activity', 'match_result']
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.message, 1, 280)
+        && isValidString(data.targetPath, 0, 120)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private User Account (PII isolated, owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'avatarId', 'bio', 'blockedUserIds', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Public Discoverable Profile (NO email/PII)
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().totalMatches == 0
+        && incoming().totalWins == 0
+        && incoming().totalLosses == 0
+        && incoming().totalDraws == 0
+        && incoming().totalPoints == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'displayName', 'avatarId', 'bio', 'onlineStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['onlineStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['totalMatches', 'totalWins', 'totalLosses', 'totalDraws', 'totalPoints', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // 3. Friend Requests
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && existing().status == 'pending'
+        && existing().receiverId == request.auth.uid
+        && incoming().senderId == existing().senderId
+        && incoming().receiverId == existing().receiverId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['accepted', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+    }
+
+    // 4. Friendships
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn() && isValidId(friendshipId) && (request.auth.uid in existing().userIds);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.userIds);
+      allow create: if isSignedIn()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming(), friendshipId)
+        && (request.auth.uid in incoming().userIds)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(friendshipId) && (request.auth.uid in existing().userIds);
+    }
+
+    // 5. Groups
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberIds);
+      allow create: if isSignedIn()
+        && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && incoming().groupId == existing().groupId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Owner or Admin manages group info or members
+          ((request.auth.uid in existing().adminIds) && incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'description', 'accentColor', 'memberIds', 'adminIds', 'updatedAt'])) ||
+          // Tier 2: Member leaves group
+          ((request.auth.uid in existing().memberIds) && !(request.auth.uid in incoming().memberIds) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'adminIds', 'updatedAt'])) ||
+          // Tier 3: Invited user accepts invitation and joins group
+          (!(request.auth.uid in existing().memberIds) && (request.auth.uid in incoming().memberIds) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Group Invitations
+    match /groupInvitations/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidGroupInvitation(incoming(), inviteId)
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidGroupInvitation(incoming(), inviteId)
+        && existing().status == 'pending'
+        && existing().receiverId == request.auth.uid
+        && incoming().groupId == existing().groupId
+        && incoming().senderId == existing().senderId
+        && incoming().receiverId == existing().receiverId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(inviteId) && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+    }
+
+    // 7. Per-Game Statistics
+    match /gameStats/{statId} {
+      allow get: if isSignedIn() && isValidId(statId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(statId)
+        && isValidGameStat(incoming(), statId)
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(statId)
+        && isValidGameStat(incoming(), statId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().gameId == existing().gameId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['soloPlayed', 'multiPlayed', 'wins', 'losses', 'draws', 'totalScore', 'bestScore', 'bestTimeSec', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 8. Match History Records
+    match /matchHistory/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(recordId)
+        && isValidMatchHistory(incoming(), recordId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 9. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().receiverId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.receiverId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && incoming().senderId == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && existing().receiverId == request.auth.uid
+        && incoming().receiverId == existing().receiverId
+        && incoming().senderId == existing().senderId
+        && incoming().type == existing().type
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().receiverId == request.auth.uid;
+    }
+
+    // Startup connection check path
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

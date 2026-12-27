@@ -1,0 +1,11 @@
+name = "neuroplay"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+# Configure these variables in Cloudflare Dashboard -> Pages -> Settings -> Environment Variables
+# Public variable:
+#   FIREBASE_PROJECT_ID = "your-firebase-project-id"
+# Encrypted secrets (never commit values):
+#   LIVEKIT_URL         = "wss://your-project.livekit.cloud"
+#   LIVEKIT_API_KEY     = "your-livekit-api-key"
+#   LIVEKIT_API_SECRET  = "your-livekit-api-secret"

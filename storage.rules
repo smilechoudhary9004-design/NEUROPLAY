@@ -1,0 +1,39 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSafeImage() {
+      return request.resource != null
+        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // User profile avatars: readable by authenticated users, writable/deletable only by owner
+    match /avatars/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && fileName.matches('^' + request.auth.uid + '_[0-9]+\\.(jpg|png|webp)$')
+        && isSafeImage();
+      allow delete: if isSignedIn()
+        && fileName.matches('^' + request.auth.uid + '_[0-9]+\\.(jpg|png|webp)$');
+    }
+
+    // Group images: readable by signed-in users, writable only by signed-in users (strict size/MIME)
+    // Note: For strict admin-only group uploads, verify adminIds via Firestore lookup or signed upload URL.
+    match /groups/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && fileName.matches('^[a-zA-Z0-9_\\-]+_[0-9]+\\.(jpg|png|webp)$')
+        && isSafeImage();
+      allow delete: if false;
+    }
+  }
+}

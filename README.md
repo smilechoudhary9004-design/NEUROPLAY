@@ -1,11 +1,69 @@
-<div align="center">
+# NEUROPLAY
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**THINK SMARTER. PLAY TOGETHER.**
 
-  <h1>Built with AI Studio</h2>
+NEUROPLAY is a full-stack, responsive, futuristic social multiplayer brain-gaming platform combining six cognitive games, real-time multiplayer rooms, friends, permanent groups, profile analytics, notifications, and LiveKit WebRTC voice chat.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Architecture & Tech Stack
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **Frontend**: React 19, TypeScript, Tailwind CSS v4, Vite, Recharts
+- **Authentication & Database**: Firebase Authentication (Google Sign-In & Email/Password), Cloud Firestore, optional Firebase Realtime Database presence (`src/lib/presence.ts`), and Firebase Storage image uploads (`src/lib/storage.ts`)
+- **Voice Chat**: LiveKit Cloud (`livekit-client`) with WebRTC — tokens are signed server-side only after verifying the caller's Firebase Auth ID token
+- **Backend / Preview Server**:
+  - **Local / AI Studio Preview**: Express + WebSocket (`/ws`) + Vite middleware in `server.ts`
+  - **Cloudflare Pages Deployment**: `functions/api/*` (Cloudflare Pages Functions using Web Crypto RS256 Firebase token verification & HS256 LiveKit JWT signing), `wrangler.toml`, and `public/_redirects`
 
-</div>
+## Six Playable Games (Solo + Multiplayer, Easy/Medium/Hard)
+
+1. **GK Challenge** — India-focused General Knowledge across 8 categories (History, Geography, Polity, Culture, Science, Sports, Economy, Current Affairs)
+2. **Math Mania** — Procedurally generated arithmetic (Addition, Subtraction, Multiplication, Division, Missing Numbers, Mixed)
+3. **English Arena** — Grammar, Vocabulary, Synonyms, Antonyms, Spellings, Fill in the Blanks, Sentence Correction with explanations
+4. **Word Quest** — Dual mode: timed Word Scramble & interactive intersecting Crossword Puzzle
+5. **Memory Match** — Card-matching grids: Easy (4 pairs), Medium (8 pairs), Hard (12 pairs)
+6. **Logic Detective** — Verified mystery deduction scenarios with clues, hints, and full proofs
+
+## Required Environment Variables & Secrets
+
+Copy `.env.example` for local development, or configure these in **Cloudflare Dashboard → Pages → Settings → Environment Variables** (mark private keys as encrypted Secrets):
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `FIREBASE_PROJECT_ID` | Server / Cloudflare | Verifies Firebase ID tokens in `/api/voice/token`, `/api/rooms/validate`, and `/api/matches/score` |
+| `VITE_FIREBASE_DATABASE_URL` | Frontend (optional) | Enables Firebase Realtime Database `onDisconnect` presence |
+| `LIVEKIT_URL` | Server / Cloudflare Secret | LiveKit Cloud WebSocket URL (`wss://<project>.livekit.cloud`) |
+| `LIVEKIT_API_KEY` | Server / Cloudflare Secret | LiveKit API key (never exposed to browser) |
+| `LIVEKIT_API_SECRET` | Server / Cloudflare Secret | LiveKit API secret (never exposed to browser) |
+
+## Firebase Setup
+
+1. Enable **Google** and (optionally) **Email/Password** in **Firebase Console → Authentication → Sign-in method**.
+2. Deploy `firestore.rules` to your Firestore database (already deployed for the provisioned AI Studio project).
+3. *(Optional)* Enable **Realtime Database** and set `VITE_FIREBASE_DATABASE_URL` for `onDisconnect` presence.
+4. *(Optional)* Enable **Firebase Storage** to support custom uploaded avatars/group banners alongside built-in geometric avatar presets.
+
+## LiveKit Cloud Voice Setup
+
+1. Create a project at LiveKit Cloud and copy the WebSocket URL, API Key, and API Secret.
+2. Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` to your server environment / Cloudflare Pages Secrets.
+3. Restart the server or redeploy Pages — Group and Room voice channels activate automatically.
+
+## Cloudflare Pages Deployment
+
+```bash
+npm install
+npm run build
+npx wrangler pages deploy dist
+```
+
+`functions/` is deployed automatically alongside `dist/` as Cloudflare Pages Functions:
+- `GET /api/health`
+- `GET /api/voice/status`
+- `POST /api/voice/token` *(requires Firebase Bearer ID token)*
+- `POST /api/rooms/validate` *(requires Firebase Bearer ID token)*
+- `POST /api/matches/score` *(requires Firebase Bearer ID token)*
+
+> **Note on Real-Time WebSockets**: Cloudflare Pages Functions are stateless HTTP endpoints; for persistent stateful WebSocket multiplayer rooms (`server.ts`), deploy `server.js` on a Node.js host or migrate room state to Cloudflare Durable Objects / Firebase Realtime Database when hosting exclusively on Cloudflare.
+
+## Contact
+
+`smilechoudhary9004@gmail.com`

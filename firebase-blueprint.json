@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account document holding PII such as email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarId": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "blockedUserIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "username", "displayName", "avatarId", "bio", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Discoverable player profile without PII (no email or phone).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]+$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarId": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "onlineStatus": { "type": "string", "enum": ["online", "offline", "in-game"] },
+        "totalMatches": { "type": "number" },
+        "totalWins": { "type": "number" },
+        "totalLosses": { "type": "number" },
+        "totalDraws": { "type": "number" },
+        "totalPoints": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "usernameLower", "displayName", "avatarId", "bio", "onlineStatus", "totalMatches", "totalWins", "totalLosses", "totalDraws", "totalPoints", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending, accepted, or rejected friend request between two users.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderUsername": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "senderAvatar": { "type": "string", "maxLength": 40 },
+        "receiverId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receiverUsername": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "receiverAvatar": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "senderId", "receiverId", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Accepted symmetric friendship between two users.",
+      "type": "object",
+      "properties": {
+        "friendshipId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "userIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendshipId", "userIds", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Permanent social gaming community with owner, admins, and members.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 300 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberIds": { "type": "array" },
+        "adminIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "description", "accentColor", "ownerId", "memberIds", "adminIds", "createdAt", "updatedAt"]
+    },
+    "GroupInvitation": {
+      "title": "GroupInvitation",
+      "description": "Invitation to join a gaming group.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receiverId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteId", "groupId", "groupName", "senderId", "receiverId", "status", "createdAt", "updatedAt"]
+    },
+    "GameStat": {
+      "title": "GameStat",
+      "description": "Per-user per-game aggregated statistics separated for solo and multiplayer.",
+      "type": "object",
+      "properties": {
+        "statId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gameId": { "type": "string", "enum": ["gk", "math", "english", "word", "memory", "logic"] },
+        "soloPlayed": { "type": "number" },
+        "multiPlayed": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "draws": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "bestScore": { "type": "number" },
+        "bestTimeSec": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["statId", "uid", "gameId", "soloPlayed", "multiPlayed", "wins", "losses", "draws", "totalScore", "bestScore", "updatedAt"]
+    },
+    "MatchHistory": {
+      "title": "MatchHistory",
+      "description": "Completed solo or multiplayer match record owned by a player.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gameId": { "type": "string", "enum": ["gk", "math", "english", "word", "memory", "logic"] },
+        "mode": { "type": "string", "enum": ["solo", "multiplayer"] },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "score": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "outcome": { "type": "string", "enum": ["completed", "win", "loss", "draw"] },
+        "roomCode": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "uid", "gameId", "mode", "difficulty", "score", "accuracy", "durationSec", "outcome", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification for friend requests, invites, group activity, and match results.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "receiverId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["friend_request", "friend_accepted", "group_invite", "room_invite", "game_invite", "group_activity", "match_result"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "targetPath": { "type": "string", "maxLength": 120 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "receiverId", "senderId", "type", "title", "message", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only private user account document containing PII."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Publicly searchable gamer profile with no email/PII."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests scoped to sender and receiver."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Accepted friendships scoped to participating userIds."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Permanent social gaming groups with bounded member lists."
+    },
+    "/groupInvitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/GroupInvitation" },
+      "description": "Pending and resolved group invitations."
+    },
+    "/gameStats/{statId}": {
+      "schema": { "$ref": "#/entities/GameStat" },
+      "description": "Aggregated per-game statistics per user."
+    },
+    "/matchHistory/{recordId}": {
+      "schema": { "$ref": "#/entities/MatchHistory" },
+      "description": "Individual solo and multiplayer match history records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Receiver-scoped notifications."
+    }
+  }
+}
