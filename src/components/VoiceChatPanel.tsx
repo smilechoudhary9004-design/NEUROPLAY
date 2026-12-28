@@ -170,21 +170,44 @@ export function VoiceChatPanel({ roomName, label = 'Voice Channel' }: VoiceChatP
     setConnectionState('connecting');
 
     try {
-      const idToken = await firebaseUser.getIdToken();
-      const res = await fetch('/api/voice/token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          roomName,
-          name: profile.displayName,
-        }),
-      });
-      const data = await res.json();
+      const requestVoiceToken = async (forceRefresh: boolean) => {
+        const idToken = await firebaseUser.getIdToken(forceRefresh);
+        const res = await fetch('/api/voice/token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            roomName,
+            name: profile.displayName,
+          }),
+        });
+        const rawText = await res.text();
+        let data: { token?: string; serverUrl?: string; error?: string } = {};
+        try {
+          data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        } catch {
+          data = {};
+        }
+        return { res, data, idToken };
+      };
+
+      let { res, data, idToken } = await requestVoiceToken(false);
+      if (res.status === 401) {
+        ({ res, data, idToken } = await requestVoiceToken(true));
+      }
+
       if (!res.ok || !data.token || !data.serverUrl) {
-        throw new Error(data.error || 'Could not obtain a LiveKit voice token.');
+        throw new Error(
+          data.error || `Could not obtain a LiveKit voice token (HTTP ${res.status}).`
+        );
+      }
+      if (data.token === idToken || data.token.split('.').length !== 3) {
+        throw new Error('Server returned a malformed LiveKit access token.');
+      }
+      if (!data.serverUrl.startsWith('wss://') && !data.serverUrl.startsWith('ws://')) {
+        throw new Error('Server returned an invalid LiveKit WebSocket URL.');
       }
 
       const room = new Room({
@@ -262,7 +285,12 @@ export function VoiceChatPanel({ roomName, label = 'Voice Channel' }: VoiceChatP
     } catch (err) {
       clearAttachedAudio();
       setConnectionState('disconnected');
-      setError(err instanceof Error ? err.message : 'Unable to connect to voice channel.');
+      const rawMessage = err instanceof Error ? err.message : 'Unable to connect to voice channel.';
+      setError(
+        rawMessage.toLowerCase().includes('invalid token')
+          ? `${rawMessage} Verify that LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET on the server are an active matching pair from the same LiveKit Cloud project.`
+          : rawMessage
+      );
       if (roomRef.current) {
         await roomRef.current.disconnect().catch(() => {});
         roomRef.current = null;

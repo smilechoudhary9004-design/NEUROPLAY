@@ -17,6 +17,24 @@ function stringToBase64Url(input: string): string {
   return bytesToBase64Url(new TextEncoder().encode(input));
 }
 
+function normalizeEnvValue(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizeLiveKitUrl(raw: string | undefined): string {
+  const clean = normalizeEnvValue(raw).replace(/\/+$/, '');
+  if (clean.startsWith('https://')) return `wss://${clean.slice(8)}`;
+  if (clean.startsWith('http://')) return `ws://${clean.slice(7)}`;
+  return clean;
+}
+
 async function signLiveKitJwt(params: {
   apiKey: string;
   apiSecret: string;
@@ -30,6 +48,7 @@ async function signLiveKitJwt(params: {
     iss: params.apiKey,
     sub: params.identity,
     name: params.name,
+    iat: now,
     nbf: now - 5,
     exp: now + 60 * 60 * 2,
     jti: crypto.randomUUID(),
@@ -68,9 +87,9 @@ export async function onRequestPost(context: {
 }): Promise<Response> {
   const { request, env } = context;
 
-  const url = env.LIVEKIT_URL?.trim();
-  const apiKey = env.LIVEKIT_API_KEY?.trim();
-  const apiSecret = env.LIVEKIT_API_SECRET?.trim();
+  const url = normalizeLiveKitUrl(env.LIVEKIT_URL);
+  const apiKey = normalizeEnvValue(env.LIVEKIT_API_KEY);
+  const apiSecret = normalizeEnvValue(env.LIVEKIT_API_SECRET);
   if (!url || !apiKey || !apiSecret) {
     return jsonResponse(
       {
@@ -80,8 +99,14 @@ export async function onRequestPost(context: {
       503
     );
   }
+  if (!url.startsWith('wss://') && !url.startsWith('ws://')) {
+    return jsonResponse(
+      { error: 'LIVEKIT_URL must be a valid WebSocket URL starting with wss://.' },
+      500
+    );
+  }
 
-  const projectId = env.FIREBASE_PROJECT_ID?.trim();
+  const projectId = normalizeEnvValue(env.FIREBASE_PROJECT_ID);
   if (!projectId) {
     return jsonResponse(
       {

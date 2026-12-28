@@ -40,6 +40,7 @@ function createLiveKitToken(params: {
     iss: params.apiKey,
     sub: params.identity,
     name: params.name,
+    iat: now,
     nbf: now - 5,
     exp: now + 60 * 60 * 2, // 2 hours
     jti: crypto.randomUUID(),
@@ -395,20 +396,55 @@ async function startServer() {
     res.json({ rooms: list });
   });
 
+  function normalizeEnvValue(raw: string | undefined): string {
+    const trimmed = (raw ?? '').trim();
+    if (
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    ) {
+      return trimmed.slice(1, -1).trim();
+    }
+    return trimmed;
+  }
+
+  function normalizeLiveKitUrl(raw: string | undefined): string {
+    const clean = normalizeEnvValue(raw).replace(/\/+$/, '');
+    if (clean.startsWith('https://')) return `wss://${clean.slice(8)}`;
+    if (clean.startsWith('http://')) return `ws://${clean.slice(7)}`;
+    return clean;
+  }
+
+  function readLiveKitConfig() {
+    const rawUrl = process.env.LIVEKIT_URL ?? '';
+    const rawKey = process.env.LIVEKIT_API_KEY ?? '';
+    const rawSecret = process.env.LIVEKIT_API_SECRET ?? '';
+    const url = normalizeLiveKitUrl(rawUrl);
+    const apiKey = normalizeEnvValue(rawKey);
+    const apiSecret = normalizeEnvValue(rawSecret);
+    return {
+      url,
+      apiKey,
+      apiSecret,
+      configured: Boolean(url && apiKey && apiSecret),
+      urlStartsWithWs: url.startsWith('wss://') || url.startsWith('ws://'),
+      urlHadQuotesOrSlash: rawUrl !== url,
+      keyHadWhitespaceOrQuotes: rawKey !== apiKey,
+      secretHadWhitespaceOrQuotes: rawSecret !== apiSecret,
+      keyLooksLikeLiveKit: apiKey.startsWith('API'),
+    };
+  }
+
   app.get('/api/voice/status', (_req, res) => {
-    const url = process.env.LIVEKIT_URL?.trim();
-    const apiKey = process.env.LIVEKIT_API_KEY?.trim();
-    const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
-    const configured = Boolean(url && apiKey && apiSecret);
+    const lk = readLiveKitConfig();
     res.json({
-      configured,
-      serverUrl: configured ? url : null,
-      missingKeys: configured
+      configured: lk.configured,
+      serverUrl: lk.configured ? lk.url : null,
+      missingKeys: lk.configured
         ? []
         : [
-            !url ? 'LIVEKIT_URL' : null,
-            !apiKey ? 'LIVEKIT_API_KEY' : null,
-            !apiSecret ? 'LIVEKIT_API_SECRET' : null,
+            !lk.url ? 'LIVEKIT_URL' : null,
+            !lk.apiKey ? 'LIVEKIT_API_KEY' : null,
+            !lk.apiSecret ? 'LIVEKIT_API_SECRET' : null,
           ].filter(Boolean),
     });
   });
@@ -513,14 +549,18 @@ async function startServer() {
   }
 
   app.post('/api/voice/token', async (req, res) => {
-    const url = process.env.LIVEKIT_URL?.trim();
-    const apiKey = process.env.LIVEKIT_API_KEY?.trim();
-    const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+    const { url, apiKey, apiSecret, configured, urlStartsWithWs } = readLiveKitConfig();
 
-    if (!url || !apiKey || !apiSecret) {
+    if (!configured) {
       res.status(503).json({
         error:
           'LiveKit credentials are not configured on the server. Set LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET.',
+      });
+      return;
+    }
+    if (!urlStartsWithWs) {
+      res.status(500).json({
+        error: 'LIVEKIT_URL must be a valid WebSocket URL starting with wss://.',
       });
       return;
     }
