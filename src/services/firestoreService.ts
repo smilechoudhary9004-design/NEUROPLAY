@@ -6,6 +6,7 @@ import {
   getDocs,
   limit,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -13,7 +14,7 @@ import {
   arrayUnion,
   arrayRemove,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import type { DifficultyLevel, GameId, GameMode } from '@/src/games/types';
 import { AVATAR_PRESETS } from '@/src/config/avatars';
 
@@ -643,6 +644,16 @@ export async function deleteGroup(groupId: string): Promise<void> {
 }
 
 // --- GAME STATS & MATCH HISTORY ---
+function sanitizeRecordId(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 140);
+  return cleaned.length >= 3 ? cleaned : makeSafeId('mh');
+}
+
+function clampFiniteInt(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
 export async function recordMatchResult(params: {
   uid: string;
   gameId: GameId;
@@ -653,66 +664,106 @@ export async function recordMatchResult(params: {
   durationSec: number;
   outcome: 'completed' | 'win' | 'loss' | 'draw';
   roomCode?: string;
-}): Promise<void> {
-  const safeScore = Math.max(0, Math.min(100000, Math.round(params.score)));
-  const safeAccuracy = Math.max(0, Math.min(100, Math.round(params.accuracy)));
-  const safeDuration = Math.max(1, Math.min(86400, Math.round(params.durationSec)));
-  const recordId = makeSafeId('mh');
+  recordId?: string;
+}): Promise<{ recordId: string; alreadySaved: boolean }> {
+  const currentUid = auth?.currentUser?.uid;
+  if (!currentUid || currentUid !== params.uid) {
+    throw new Error('You must be signed in as this player to save match statistics.');
+  }
+
+  const safeScore = clampFiniteInt(params.score, 0, 100000);
+  const safeAccuracy = clampFiniteInt(params.accuracy, 0, 100);
+  const safeDuration = clampFiniteInt(params.durationSec, 1, 86400);
+  const safeRoomCode = (params.roomCode || '').trim().slice(0, 16);
+  const recordId = params.recordId ? sanitizeRecordId(params.recordId) : makeSafeId('mh');
   const statId = `${params.uid}_${params.gameId}`;
 
+  const historyRef = doc(db, 'matchHistory', recordId);
+  const statRef = doc(db, 'gameStats', statId);
+  const pubRef = doc(db, 'publicProfiles', params.uid);
+
   try {
-    await setDoc(doc(db, 'matchHistory', recordId), {
-      recordId,
-      uid: params.uid,
-      gameId: params.gameId,
-      mode: params.mode,
-      difficulty: params.difficulty,
-      score: safeScore,
-      accuracy: safeAccuracy,
-      durationSec: safeDuration,
-      outcome: params.outcome,
-      roomCode: (params.roomCode || '').slice(0, 16),
-      createdAt: serverTimestamp(),
+    const alreadySaved = await runTransaction(db, async (tx) => {
+      // Firestore transactions require all reads before any writes.
+      const [historySnap, statSnap, pubSnap] = await Promise.all([
+        tx.get(historyRef),
+        tx.get(statRef),
+        tx.get(pubRef),
+      ]);
+
+      if (historySnap.exists()) {
+        return true;
+      }
+
+      tx.set(historyRef, {
+        recordId,
+        uid: params.uid,
+        gameId: params.gameId,
+        mode: params.mode,
+        difficulty: params.difficulty,
+        score: safeScore,
+        accuracy: safeAccuracy,
+        durationSec: safeDuration,
+        outcome: params.outcome,
+        roomCode: safeRoomCode,
+        createdAt: serverTimestamp(),
+      });
+
+      const winInc = params.outcome === 'win' ? 1 : 0;
+      const lossInc = params.outcome === 'loss' ? 1 : 0;
+      const drawInc = params.outcome === 'draw' ? 1 : 0;
+
+      if (statSnap.exists()) {
+        const prev = statSnap.data() as GameStatRecord;
+        tx.update(statRef, {
+          soloPlayed: (prev.soloPlayed ?? 0) + (params.mode === 'solo' ? 1 : 0),
+          multiPlayed: (prev.multiPlayed ?? 0) + (params.mode === 'multiplayer' ? 1 : 0),
+          wins: (prev.wins ?? 0) + winInc,
+          losses: (prev.losses ?? 0) + lossInc,
+          draws: (prev.draws ?? 0) + drawInc,
+          totalScore: (prev.totalScore ?? 0) + safeScore,
+          bestScore: Math.max(prev.bestScore ?? 0, safeScore),
+          bestTimeSec:
+            prev.bestTimeSec && prev.bestTimeSec > 0
+              ? Math.min(prev.bestTimeSec, safeDuration)
+              : safeDuration,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(statRef, {
+          statId,
+          uid: params.uid,
+          gameId: params.gameId,
+          soloPlayed: params.mode === 'solo' ? 1 : 0,
+          multiPlayed: params.mode === 'multiplayer' ? 1 : 0,
+          wins: winInc,
+          losses: lossInc,
+          draws: drawInc,
+          totalScore: safeScore,
+          bestScore: safeScore,
+          bestTimeSec: safeDuration,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (pubSnap.exists()) {
+        const pub = pubSnap.data() as PublicProfile;
+        tx.update(pubRef, {
+          totalMatches: (pub.totalMatches ?? 0) + 1,
+          totalWins: (pub.totalWins ?? 0) + winInc,
+          totalLosses: (pub.totalLosses ?? 0) + lossInc,
+          totalDraws: (pub.totalDraws ?? 0) + drawInc,
+          totalPoints: (pub.totalPoints ?? 0) + safeScore,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return false;
     });
 
-    const statRef = doc(db, 'gameStats', statId);
-    const statSnap = await getDoc(statRef);
-    const prev = statSnap.exists() ? (statSnap.data() as GameStatRecord) : null;
-
-    const nextStat: GameStatRecord = {
-      statId,
-      uid: params.uid,
-      gameId: params.gameId,
-      soloPlayed: (prev?.soloPlayed ?? 0) + (params.mode === 'solo' ? 1 : 0),
-      multiPlayed: (prev?.multiPlayed ?? 0) + (params.mode === 'multiplayer' ? 1 : 0),
-      wins: (prev?.wins ?? 0) + (params.outcome === 'win' ? 1 : 0),
-      losses: (prev?.losses ?? 0) + (params.outcome === 'loss' ? 1 : 0),
-      draws: (prev?.draws ?? 0) + (params.outcome === 'draw' ? 1 : 0),
-      totalScore: (prev?.totalScore ?? 0) + safeScore,
-      bestScore: Math.max(prev?.bestScore ?? 0, safeScore),
-      bestTimeSec:
-        prev && prev.bestTimeSec > 0
-          ? Math.min(prev.bestTimeSec, safeDuration)
-          : safeDuration,
-      updatedAt: serverTimestamp(),
-    };
-    await setDoc(statRef, nextStat);
-
-    const pubRef = doc(db, 'publicProfiles', params.uid);
-    const pubSnap = await getDoc(pubRef);
-    if (pubSnap.exists()) {
-      const pub = pubSnap.data() as PublicProfile;
-      await updateDoc(pubRef, {
-        totalMatches: (pub.totalMatches ?? 0) + 1,
-        totalWins: (pub.totalWins ?? 0) + (params.outcome === 'win' ? 1 : 0),
-        totalLosses: (pub.totalLosses ?? 0) + (params.outcome === 'loss' ? 1 : 0),
-        totalDraws: (pub.totalDraws ?? 0) + (params.outcome === 'draw' ? 1 : 0),
-        totalPoints: (pub.totalPoints ?? 0) + safeScore,
-        updatedAt: serverTimestamp(),
-      });
-    }
+    return { recordId, alreadySaved };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `gameStats/${statId}`);
+    handleFirestoreError(error, OperationType.WRITE, `matchHistory/${recordId}`);
   }
 }
 
@@ -728,7 +779,7 @@ export async function loadUserGameStats(uid: string): Promise<GameStatRecord[]> 
 
 export async function loadUserMatchHistory(uid: string): Promise<MatchHistoryRecord[]> {
   try {
-    const q = query(collection(db, 'matchHistory'), where('uid', '==', uid), limit(30));
+    const q = query(collection(db, 'matchHistory'), where('uid', '==', uid), limit(50));
     const snap = await getDocs(q);
     const items = snap.docs.map((d) => d.data() as MatchHistoryRecord);
     return items.sort((a, b) => {

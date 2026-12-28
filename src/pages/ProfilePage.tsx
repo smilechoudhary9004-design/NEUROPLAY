@@ -52,8 +52,12 @@ export function ProfilePage() {
         setStats(s);
         setHistory(h);
       })
+      .catch((err) => {
+        console.error('Failed to load profile stats:', err);
+        notify('Could not load saved game statistics from Firestore.', 'error');
+      })
       .finally(() => setLoading(false));
-  }, [profile]);
+  }, [profile, notify]);
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -334,20 +338,25 @@ export function ProfilePage() {
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-[#6F71A1]/15">
-            {history.map((m) => (
-              <li key={m.recordId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
-                <div>
-                  <p className="font-medium text-[#F1EFFA]">{getGameById(m.gameId).title}</p>
-                  <p className="text-[#8E89A8]">
-                    {m.mode} · {m.difficulty} · {m.accuracy}% accuracy · {m.durationSec}s
-                  </p>
-                </div>
-                <div className="text-right font-mono tabular-nums">
-                  <p className="font-semibold text-[#27E6EC]">{m.score} pts</p>
-                  <p className="capitalize text-[#8E89A8]">{m.outcome}</p>
-                </div>
-              </li>
-            ))}
+            {history.map((m) => {
+              const dateLabel = m.createdAt?.toDate?.()?.toLocaleDateString?.() ?? '';
+              return (
+                <li key={m.recordId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+                  <div>
+                    <p className="font-medium text-[#F1EFFA]">{getGameById(m.gameId).title}</p>
+                    <p className="text-[#8E89A8]">
+                      {m.mode} · {m.difficulty} · {m.accuracy}% accuracy · {m.durationSec}s
+                      {m.roomCode ? ` · Room ${m.roomCode}` : ''}
+                      {dateLabel ? ` · ${dateLabel}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right font-mono tabular-nums">
+                    <p className="font-semibold text-[#27E6EC]">{m.score} pts</p>
+                    <p className="capitalize text-[#8E89A8]">{m.outcome}</p>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

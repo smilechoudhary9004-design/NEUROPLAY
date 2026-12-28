@@ -49,39 +49,51 @@ export function DashboardPage() {
     const uid = profile?.uid;
     if (!uid) return;
 
-    void loadUserMatchHistory(uid).then((items) => setRecentMatches(items.slice(0, 6)));
-    void loadUserGameStats(uid).then(setGameStats);
+    void loadUserMatchHistory(uid)
+      .then((items) => setRecentMatches(items.slice(0, 6)))
+      .catch((err) => console.error('Failed to load recent match history:', err));
+    void loadUserGameStats(uid)
+      .then(setGameStats)
+      .catch((err) => console.error('Failed to load game stats:', err));
 
     const friendQuery = query(
       collection(db, 'friendships'),
       where('userIds', 'array-contains', uid),
       limit(30)
     );
-    const unsubFriends = onSnapshot(friendQuery, async (snap) => {
-      const otherIds = snap.docs
-        .map((d) => d.data() as FriendshipRecord)
-        .map((f) => f.userIds.find((id) => id !== uid))
-        .filter((id): id is string => Boolean(id));
-      const profiles = await fetchPublicProfilesByIds(otherIds);
-      setFriends(profiles);
-    });
+    const unsubFriends = onSnapshot(
+      friendQuery,
+      async (snap) => {
+        const otherIds = snap.docs
+          .map((d) => d.data() as FriendshipRecord)
+          .map((f) => f.userIds.find((id) => id !== uid))
+          .filter((id): id is string => Boolean(id));
+        const profiles = await fetchPublicProfilesByIds(otherIds).catch(() => []);
+        setFriends(profiles);
+      },
+      (err) => console.error('Failed to subscribe friendships:', err)
+    );
 
     const notifQuery = query(
       collection(db, 'notifications'),
       where('receiverId', '==', uid),
       limit(5)
     );
-    const unsubNotifs = onSnapshot(notifQuery, (snap) => {
-      const list = snap.docs.map((d) => d.data() as NotificationRecord);
-      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
-      setNotifications(list);
-    });
+    const unsubNotifs = onSnapshot(
+      notifQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as NotificationRecord);
+        list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setNotifications(list);
+      },
+      (err) => console.error('Failed to subscribe notifications:', err)
+    );
 
     return () => {
       unsubFriends();
       unsubNotifs();
     };
-  }, [profile?.uid]);
+  }, [profile?.uid, profile?.totalMatches, profile?.totalPoints]);
 
   const liveStatusMap = new Map(onlineUsers.map((u) => [u.uid, u.status]));
   const onlineFriends = friends.filter((f) => liveStatusMap.has(f.uid));

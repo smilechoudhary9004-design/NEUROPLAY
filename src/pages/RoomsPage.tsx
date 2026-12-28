@@ -27,7 +27,7 @@ import { NeuralActivationLoader } from '@/src/components/NeuralActivationLoader'
 import type { DifficultyLevel, GameId } from '@/src/games/types';
 
 export function RoomsPage() {
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const {
     connected,
     publicRooms,
@@ -94,12 +94,14 @@ export function RoomsPage() {
     return () => window.clearInterval(timer);
   }, [questionMeta]);
 
-  // Save multiplayer match result once to Firestore
+  // Save multiplayer match result once to Firestore using server-authoritative matchId
   useEffect(() => {
     if (!matchComplete || !profile) return;
-    const key = `${matchComplete.roomCode}-${matchComplete.durationSec}-${matchComplete.leaderboard.length}`;
-    if (savedMatchKeyRef.current === key) return;
-    savedMatchKeyRef.current = key;
+    const matchKey =
+      matchComplete.matchId ||
+      `mp_${matchComplete.roomCode}_${matchComplete.durationSec}_${matchComplete.leaderboard.length}`;
+    if (savedMatchKeyRef.current === matchKey) return;
+    savedMatchKeyRef.current = matchKey;
 
     const myEntry = matchComplete.leaderboard.find((entry) => entry.uid === profile.uid);
     if (!myEntry) return;
@@ -123,10 +125,28 @@ export function RoomsPage() {
       durationSec: matchComplete.durationSec,
       outcome,
       roomCode: matchComplete.roomCode,
+      recordId: `mh_${matchKey}_${profile.uid.slice(0, 12)}`,
     })
-      .then(() => notify('Multiplayer match saved to your profile stats!', 'success'))
-      .catch(() => {});
-  }, [matchComplete, profile, notify]);
+      .then(async (res) => {
+        await refreshProfile().catch(() => {});
+        if (!res.alreadySaved) {
+          notify('Multiplayer match saved to your profile stats!', 'success');
+        }
+      })
+      .catch((err) => {
+        savedMatchKeyRef.current = null;
+        let detail = 'Unable to save multiplayer match stats.';
+        if (err instanceof Error) {
+          try {
+            const parsed = JSON.parse(err.message) as { error?: string };
+            detail = parsed.error || err.message;
+          } catch {
+            detail = err.message;
+          }
+        }
+        notify(`Multiplayer match finished, but stats were not saved: ${detail}`, 'error');
+      });
+  }, [matchComplete, profile, notify, refreshProfile]);
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();

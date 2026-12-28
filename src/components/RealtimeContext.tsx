@@ -61,6 +61,7 @@ export interface AnswerFeedback {
 }
 
 export interface MatchCompletePayload {
+  matchId?: string;
   roomCode: string;
   gameId: GameId;
   difficulty: DifficultyLevel;

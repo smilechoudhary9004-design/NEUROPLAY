@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Play, Users } from 'lucide-react';
 import { getGameBySlug } from '@/src/data/games';
@@ -30,7 +30,7 @@ interface GameSlotPageProps {
 
 export function GameSlotPage({ slug }: GameSlotPageProps) {
   const game = getGameBySlug(slug);
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const { createRoom } = useRealtime();
   const { playClick, playNeuralActivation } = useSound();
   const { notify } = useToast();
@@ -45,6 +45,8 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
   const [roundKey, setRoundKey] = useState(0);
   const [result, setResult] = useState<GameResultSummary | null>(null);
   const [savedToCloud, setSavedToCloud] = useState(false);
+  const currentRoundIdRef = useRef<string>(`solo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+  const savedRoundIdsRef = useRef<Set<string>>(new Set());
 
   // Brief real-stage neural initialization before countdown starts
   useEffect(() => {
@@ -127,9 +129,15 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
   const handleComplete = async (summary: GameResultSummary) => {
     setResult(summary);
     setPhase('result');
+    const roundId = currentRoundIdRef.current;
     if (profile?.uid) {
+      if (savedRoundIdsRef.current.has(roundId)) {
+        return;
+      }
+      savedRoundIdsRef.current.add(roundId);
+      setSavedToCloud(false);
       try {
-        await recordMatchResult({
+        const res = await recordMatchResult({
           uid: profile.uid,
           gameId: summary.gameId,
           mode: 'solo',
@@ -138,12 +146,26 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
           accuracy: summary.accuracy,
           durationSec: summary.durationSec,
           outcome: 'completed',
+          recordId: `mh_${roundId}_${profile.uid.slice(0, 12)}`,
         });
+        await refreshProfile().catch(() => {});
         setSavedToCloud(true);
-        notify(`Saved ${summary.score} pts to your ${game.title} stats.`, 'success');
-      } catch {
+        if (!res.alreadySaved) {
+          notify(`Saved ${summary.score} pts to your ${game.title} stats.`, 'success');
+        }
+      } catch (err) {
+        savedRoundIdsRef.current.delete(roundId);
         setSavedToCloud(false);
-        notify('Round finished, but saving stats failed.', 'error');
+        let detail = 'Saving stats failed.';
+        if (err instanceof Error) {
+          try {
+            const parsed = JSON.parse(err.message) as { error?: string };
+            detail = parsed.error || err.message;
+          } catch {
+            detail = err.message;
+          }
+        }
+        notify(`Round finished, but stats were not saved: ${detail}`, 'error');
       }
     } else {
       setSavedToCloud(false);
@@ -152,6 +174,8 @@ export function GameSlotPage({ slug }: GameSlotPageProps) {
 
   const handleStartSolo = () => {
     playClick();
+    currentRoundIdRef.current = `solo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    setSavedToCloud(false);
     setResult(null);
     setRoundKey((k) => k + 1);
     setPhase('loading');

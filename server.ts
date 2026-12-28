@@ -233,8 +233,10 @@ function finishMatch(room: ServerRoom) {
   }
   broadcastPresence();
 
+  const matchId = `mp_${room.roomCode}_${room.matchStartedAt.toString(36)}`;
   broadcastRoom(room.roomCode, {
     type: 'match:complete',
+    matchId,
     roomCode: room.roomCode,
     gameId: room.gameId,
     difficulty: room.difficulty,
