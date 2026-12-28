@@ -39,6 +39,7 @@ function AppRoutes() {
     profileError,
     isConfigured,
     missingEnvVars,
+    configError,
     isReady,
     justAuthenticated,
     clearJustAuthenticated,
@@ -54,22 +55,28 @@ function AppRoutes() {
           style={{ borderColor: 'rgba(155, 92, 246, 0.42)' }}
         >
           <h1 className="font-display text-2xl font-bold text-[#F1EFFA]">
-            Firebase Configuration Required
+            {configError ? 'Firebase Initialization Error' : 'Firebase Configuration Required'}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-[#B5B2CE]">
-            NEUROPLAY is configured to connect strictly to your Firebase project via environment
-            variables (no fallback project is used). Please add the following missing variable
-            {missingEnvVars.length === 1 ? '' : 's'} to your build environment and rebuild:
-          </p>
-          <ul className="mt-4 space-y-2 rounded-2xl border border-[#6F71A1]/25 bg-[#0C071A]/70 p-4 font-mono text-xs text-[#27E6EC]">
-            {missingEnvVars.map((envName) => (
-              <li key={envName}>{envName}</li>
-            ))}
-          </ul>
-          <p className="mt-4 text-xs leading-relaxed text-[#A39FBD]">
-            Also confirm your server-side <code className="text-[#F1EFFA]">FIREBASE_PROJECT_ID</code>{' '}
-            matches <code className="text-[#F1EFFA]">VITE_FIREBASE_PROJECT_ID</code>.
-          </p>
+          {configError ? (
+            <p className="mt-3 text-sm leading-relaxed text-[#B5B2CE]">{configError}</p>
+          ) : (
+            <>
+              <p className="mt-3 text-sm leading-relaxed text-[#B5B2CE]">
+                NEUROPLAY is configured to connect strictly to your Firebase project via environment
+                variables (no fallback project is used). The following variable
+                {missingEnvVars.length === 1 ? ' was' : 's were'} empty when this bundle was built:
+              </p>
+              <ul className="mt-4 space-y-2 rounded-2xl border border-[#6F71A1]/25 bg-[#0C071A]/70 p-4 font-mono text-xs text-[#27E6EC]">
+                {missingEnvVars.map((envName) => (
+                  <li key={envName}>{envName}</li>
+                ))}
+              </ul>
+              <p className="mt-4 text-xs leading-relaxed text-[#A39FBD]">
+                Vite bakes <code className="text-[#F1EFFA]">VITE_*</code> variables in at build
+                time. After configuring them, trigger a fresh rebuild and deploy.
+              </p>
+            </>
+          )}
         </div>
       </div>
     );

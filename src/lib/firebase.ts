@@ -3,62 +3,82 @@ import { getAuth, type Auth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
+function normalizeEnv(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+// Keep direct static import.meta.env.VITE_* expressions so Vite replaces them at build time.
+const apiKey = normalizeEnv(import.meta.env.VITE_FIREBASE_API_KEY);
+const authDomain = normalizeEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN);
+const projectId = normalizeEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+const storageBucket = normalizeEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET);
+const messagingSenderId = normalizeEnv(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID);
+const appId = normalizeEnv(import.meta.env.VITE_FIREBASE_APP_ID);
+const databaseUrl = normalizeEnv(import.meta.env.VITE_FIREBASE_DATABASE_URL) || undefined;
+const firestoreDatabaseId = normalizeEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) || undefined;
+
 const REQUIRED_CLIENT_ENV = [
-  ['VITE_FIREBASE_API_KEY', import.meta.env.VITE_FIREBASE_API_KEY?.trim() || ''],
-  ['VITE_FIREBASE_AUTH_DOMAIN', import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || ''],
-  ['VITE_FIREBASE_PROJECT_ID', import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || ''],
-  ['VITE_FIREBASE_STORAGE_BUCKET', import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || ''],
-  [
-    'VITE_FIREBASE_MESSAGING_SENDER_ID',
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || '',
-  ],
-  ['VITE_FIREBASE_APP_ID', import.meta.env.VITE_FIREBASE_APP_ID?.trim() || ''],
+  ['VITE_FIREBASE_API_KEY', apiKey],
+  ['VITE_FIREBASE_AUTH_DOMAIN', authDomain],
+  ['VITE_FIREBASE_PROJECT_ID', projectId],
+  ['VITE_FIREBASE_APP_ID', appId],
 ] as const;
 
 export const missingFirebaseEnvVars: string[] = REQUIRED_CLIENT_ENV.filter(([, value]) => !value).map(
   ([key]) => key
 );
 
-export const isFirebaseConfigured = missingFirebaseEnvVars.length === 0;
-
-const envMap = Object.fromEntries(REQUIRED_CLIENT_ENV) as Record<
-  (typeof REQUIRED_CLIENT_ENV)[number][0],
-  string
->;
-
-const databaseUrl = import.meta.env.VITE_FIREBASE_DATABASE_URL?.trim() || undefined;
-const firestoreDatabaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim() || undefined;
-
 export const activeFirebaseConfig: FirebaseOptions & {
   firestoreDatabaseId?: string;
 } = {
-  apiKey: envMap.VITE_FIREBASE_API_KEY,
-  authDomain: envMap.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: envMap.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: envMap.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: envMap.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: envMap.VITE_FIREBASE_APP_ID,
+  apiKey,
+  authDomain,
+  projectId,
+  ...(storageBucket ? { storageBucket } : {}),
+  ...(messagingSenderId ? { messagingSenderId } : {}),
+  appId,
   ...(databaseUrl ? { databaseURL: databaseUrl } : {}),
   ...(firestoreDatabaseId ? { firestoreDatabaseId } : {}),
 };
 
-export const activeProjectId = envMap.VITE_FIREBASE_PROJECT_ID;
+export const activeProjectId = projectId;
+export const hasStorageBucket = Boolean(storageBucket);
 
-export const firebaseApp: FirebaseApp | null = isFirebaseConfigured
-  ? getApps().length > 0
-    ? getApp()
-    : initializeApp(activeFirebaseConfig)
-  : null;
+let initializedApp: FirebaseApp | null = null;
+let initializedAuth: Auth | null = null;
+let initializedDb: Firestore | null = null;
+let initializedStorage: FirebaseStorage | null = null;
+let initErrorMessage: string | null = null;
 
-export const auth: Auth = firebaseApp ? getAuth(firebaseApp) : (null as unknown as Auth);
-export const db: Firestore = firebaseApp
-  ? firestoreDatabaseId
-    ? getFirestore(firebaseApp, firestoreDatabaseId)
-    : getFirestore(firebaseApp)
-  : (null as unknown as Firestore);
-export const storage: FirebaseStorage = firebaseApp
-  ? getStorage(firebaseApp)
-  : (null as unknown as FirebaseStorage);
+if (missingFirebaseEnvVars.length === 0) {
+  try {
+    initializedApp = getApps().length > 0 ? getApp() : initializeApp(activeFirebaseConfig);
+    initializedAuth = getAuth(initializedApp);
+    initializedDb = firestoreDatabaseId
+      ? getFirestore(initializedApp, firestoreDatabaseId)
+      : getFirestore(initializedApp);
+    initializedStorage = storageBucket ? getStorage(initializedApp) : null;
+  } catch (error) {
+    initErrorMessage =
+      error instanceof Error ? error.message : 'Failed to initialize Firebase SDK.';
+    console.error('[NEUROPLAY] Firebase initialization error:', initErrorMessage);
+  }
+}
+
+export const firebaseInitError: string | null = initErrorMessage;
+export const isFirebaseConfigured = missingFirebaseEnvVars.length === 0 && !initErrorMessage;
+
+export const firebaseApp: FirebaseApp | null = initializedApp;
+export const auth: Auth = initializedAuth as unknown as Auth;
+export const db: Firestore = initializedDb as unknown as Firestore;
+export const storage: FirebaseStorage = initializedStorage as unknown as FirebaseStorage;
 
 export enum OperationType {
   CREATE = 'create',

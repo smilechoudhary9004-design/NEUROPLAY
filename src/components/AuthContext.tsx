@@ -18,6 +18,7 @@ import {
 import {
   activeProjectId,
   auth,
+  firebaseInitError,
   isFirebaseConfigured,
   missingFirebaseEnvVars,
   testFirestoreConnection,
@@ -38,6 +39,7 @@ interface AuthContextValue {
   profileError: string | null;
   isConfigured: boolean;
   missingEnvVars: string[];
+  configError: string | null;
   isReady: boolean;
   justAuthenticated: 'login' | 'signup' | null;
   clearJustAuthenticated: () => void;
@@ -62,6 +64,7 @@ const AuthContext = createContext<AuthContextValue>({
   profileError: null,
   isConfigured: isFirebaseConfigured,
   missingEnvVars: missingFirebaseEnvVars,
+  configError: firebaseInitError,
   isReady: false,
   justAuthenticated: null,
   clearJustAuthenticated: () => {},
@@ -219,6 +222,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const requireFirebaseConfigured = () => {
     if (!isFirebaseConfigured) {
+      if (firebaseInitError) {
+        throw new Error(`Firebase initialization failed: ${firebaseInitError}`);
+      }
       throw new Error(
         `Firebase is not configured. Missing environment variables: ${missingFirebaseEnvVars.join(', ')}.`
       );
@@ -339,6 +345,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profileError,
         isConfigured: isFirebaseConfigured,
         missingEnvVars: missingFirebaseEnvVars,
+        configError: firebaseInitError,
         isReady,
         justAuthenticated,
         clearJustAuthenticated,

@@ -1,5 +1,5 @@
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { isFirebaseConfigured, storage } from '@/src/lib/firebase';
+import { hasStorageBucket, isFirebaseConfigured, storage } from '@/src/lib/firebase';
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -19,8 +19,10 @@ export async function uploadImageAsset(params: {
   if (params.file.size > MAX_BYTES) {
     throw new Error('Image must be 2 MB or smaller.');
   }
-  if (!isFirebaseConfigured || !storage) {
-    throw new Error('Firebase Storage is not configured. Check your VITE_FIREBASE_* environment variables.');
+  if (!isFirebaseConfigured || !hasStorageBucket || !storage) {
+    throw new Error(
+      'Firebase Storage is unavailable. Verify VITE_FIREBASE_STORAGE_BUCKET is set for your Firebase project.'
+    );
   }
 
   const ext = params.file.type === 'image/png' ? 'png' : params.file.type === 'image/webp' ? 'webp' : 'jpg';
