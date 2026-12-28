@@ -143,11 +143,24 @@ function formatAuthError(error: unknown): string {
   if (code === 'permission-denied') {
     return `Firestore denied access for project${projectLabel}. Confirm firestore.rules are deployed to this exact project.`;
   }
+  if (code === 'not-found') {
+    return `Cloud Firestore database (default) was not found for project${projectLabel}. Create it in Firebase Console → Build → Firestore Database → Create database, and deploy firestore.rules.`;
+  }
+  if (code === 'unavailable') {
+    return `Cloud Firestore is currently unreachable for project${projectLabel}. Confirm the (default) Firestore database exists in Firebase Console and check your network connection, then retry.`;
+  }
 
   if (error instanceof Error) {
     const clean = unwrapFirestoreErrorMessage(error.message);
-    if (clean.toLowerCase().includes('missing or insufficient permissions')) {
+    const lower = clean.toLowerCase();
+    if (lower.includes('missing or insufficient permissions')) {
       return `Signed in, but Firestore denied profile access for project${projectLabel}. Confirm firestore.rules are deployed to this project.`;
+    }
+    if (lower.includes('does not exist') || lower.includes('database (default)')) {
+      return `Cloud Firestore database (default) does not exist yet for project${projectLabel}. Open Firebase Console → Build → Firestore Database → Create database, then deploy firestore.rules and click Retry.`;
+    }
+    if (lower.includes('client is offline') || lower.includes('failed to get document')) {
+      return `Unable to reach Cloud Firestore for project${projectLabel} ("client is offline"). Confirm the (default) Firestore database has been created in Firebase Console → Build → Firestore Database (and check your network/firewall), then click Retry.`;
     }
     return clean;
   }
@@ -161,21 +174,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [justAuthenticated, setJustAuthenticated] = useState<'login' | 'signup' | null>(null);
-  const signupInProgressRef = useRef(false);
+  const authActionInProgressRef = useRef(false);
+  const inFlightHydrateRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
 
   const clearJustAuthenticated = useCallback(() => setJustAuthenticated(null), []);
 
   const hydrateProfile = useCallback(async (user: User, preferredUsername?: string) => {
-    const result = await ensureUserProfile({
-      uid: user.uid,
-      email: user.email || '',
-      displayName: user.displayName || user.email?.split('@')[0] || 'Player',
-      preferredUsername,
-    });
-    setPrivateAccount(result.privateData);
-    setProfile(result.publicData);
-    setProfileError(null);
-    await setOnlineStatus(user.uid, 'online').catch(() => {});
+    if (!preferredUsername && inFlightHydrateRef.current?.uid === user.uid) {
+      return inFlightHydrateRef.current.promise;
+    }
+    const run = (async () => {
+      const result = await ensureUserProfile({
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || user.email?.split('@')[0] || 'Player',
+        preferredUsername,
+      });
+      setPrivateAccount(result.privateData);
+      setProfile(result.publicData);
+      setProfileError(null);
+      await setOnlineStatus(user.uid, 'online').catch(() => {});
+    })();
+    if (!preferredUsername) {
+      inFlightHydrateRef.current = { uid: user.uid, promise: run };
+      try {
+        await run;
+      } finally {
+        if (inFlightHydrateRef.current?.promise === run) {
+          inFlightHydrateRef.current = null;
+        }
+      }
+      return;
+    }
+    await run;
   }, []);
 
   useEffect(() => {
@@ -193,8 +224,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setFirebaseUser(user);
       if (user) {
-        // Defer hydration while signUpWithEmail validates username uniqueness and updates displayName
-        if (signupInProgressRef.current) {
+        // Defer listener hydration while login/signup handles validation & hydration explicitly
+        if (authActionInProgressRef.current) {
           setIsReady(true);
           return;
         }
@@ -233,6 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithGoogle = async () => {
     requireFirebaseConfigured();
+    authActionInProgressRef.current = true;
     try {
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
       const provider = new GoogleAuthProvider();
@@ -242,11 +274,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setJustAuthenticated('login');
     } catch (error) {
       throw new Error(formatAuthError(error));
+    } finally {
+      authActionInProgressRef.current = false;
     }
   };
 
   const loginWithEmail = async (email: string, password: string, rememberMe: boolean) => {
     requireFirebaseConfigured();
+    authActionInProgressRef.current = true;
     try {
       await setPersistence(
         auth,
@@ -257,6 +292,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setJustAuthenticated('login');
     } catch (error) {
       throw new Error(formatAuthError(error));
+    } finally {
+      authActionInProgressRef.current = false;
     }
   };
 
@@ -267,7 +304,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string;
   }) => {
     requireFirebaseConfigured();
-    signupInProgressRef.current = true;
+    authActionInProgressRef.current = true;
     try {
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
       const cred = await createUserWithEmailAndPassword(
@@ -294,7 +331,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       throw new Error(formatAuthError(error));
     } finally {
-      signupInProgressRef.current = false;
+      authActionInProgressRef.current = false;
     }
   };
 

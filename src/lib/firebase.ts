@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 function normalizeEnv(raw: string | undefined): string {
@@ -57,13 +63,22 @@ let initializedDb: Firestore | null = null;
 let initializedStorage: FirebaseStorage | null = null;
 let initErrorMessage: string | null = null;
 
+function createFirestoreInstance(app: FirebaseApp, databaseId?: string): Firestore {
+  try {
+    return databaseId
+      ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, databaseId)
+      : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    // Firestore was already initialized on this app instance (e.g., module reload).
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  }
+}
+
 if (missingFirebaseEnvVars.length === 0) {
   try {
     initializedApp = getApps().length > 0 ? getApp() : initializeApp(activeFirebaseConfig);
     initializedAuth = getAuth(initializedApp);
-    initializedDb = firestoreDatabaseId
-      ? getFirestore(initializedApp, firestoreDatabaseId)
-      : getFirestore(initializedApp);
+    initializedDb = createFirestoreInstance(initializedApp, firestoreDatabaseId);
     initializedStorage = storageBucket ? getStorage(initializedApp) : null;
   } catch (error) {
     initErrorMessage =
@@ -140,10 +155,21 @@ export async function testFirestoreConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Firestore appears offline. Verify your VITE_FIREBASE_* environment variables.');
+    const code = (error as { code?: string })?.code ?? '';
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (code === 'not-found' || msg.includes('does not exist')) {
+      console.error(
+        `[NEUROPLAY] Cloud Firestore database "${firestoreDatabaseId || '(default)'}" does not exist for project "${activeProjectId}". Create it in Firebase Console → Build → Firestore Database.`
+      );
       return false;
     }
+    if (code === 'unavailable' || msg.includes('the client is offline')) {
+      console.error(
+        `[NEUROPLAY] Firestore could not connect for project "${activeProjectId}". Verify the (default) Firestore database exists in Firebase Console and check your network connection.`
+      );
+      return false;
+    }
+    // Permission errors mean the Firestore database IS reachable and rules are enforced.
     return true;
   }
 }

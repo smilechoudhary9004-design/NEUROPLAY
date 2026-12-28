@@ -154,6 +154,23 @@ export function friendshipDocId(uidA: string, uidB: string): string {
   return [uidA, uidB].sort().join('__');
 }
 
+function isTransientFirestoreError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code ?? '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  if (code === 'permission-denied' || code === 'not-found') return false;
+  return code === 'unavailable' || msg.includes('client is offline');
+}
+
+async function withFirestoreRetry<T>(fn: () => Promise<T>, delayMs = 700): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!isTransientFirestoreError(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return fn();
+  }
+}
+
 export async function ensureUserProfile(params: {
   uid: string;
   email: string;
@@ -164,7 +181,9 @@ export async function ensureUserProfile(params: {
   const pubRef = doc(db, 'publicProfiles', params.uid);
 
   try {
-    const [privSnap, pubSnap] = await Promise.all([getDoc(userRef), getDoc(pubRef)]);
+    const [privSnap, pubSnap] = await withFirestoreRetry(() =>
+      Promise.all([getDoc(userRef), getDoc(pubRef)])
+    );
     if (privSnap.exists() && pubSnap.exists()) {
       return {
         privateData: privSnap.data() as UserPrivate,
@@ -216,7 +235,9 @@ export async function ensureUserProfile(params: {
       await setDoc(pubRef, publicPayload);
     }
 
-    const [finalPriv, finalPub] = await Promise.all([getDoc(userRef), getDoc(pubRef)]);
+    const [finalPriv, finalPub] = await withFirestoreRetry(() =>
+      Promise.all([getDoc(userRef), getDoc(pubRef)])
+    );
     return {
       privateData: finalPriv.data() as UserPrivate,
       publicData: finalPub.data() as PublicProfile,
