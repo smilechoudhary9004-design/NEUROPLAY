@@ -15,7 +15,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ embedded = false, onSwitchToSignup }: LoginPageProps) {
-  const { loginWithGoogle, loginWithEmail, sendResetEmail } = useAuth();
+  const { loginWithEmail, sendResetEmail } = useAuth();
   const { notify } = useToast();
   const { navigate } = useRouter();
   const { playClick } = useSound();
@@ -26,26 +26,10 @@ export function LoginPage({ embedded = false, onSwitchToSignup }: LoginPageProps
 
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const [showReset, setShowReset] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState<string | null>(null);
-
-  const handleGoogle = async () => {
-    playClick();
-    setError(null);
-    setIsGoogleLoading(true);
-    try {
-      await loginWithGoogle();
-      notify('Signed in with Google.', 'success');
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -126,28 +110,7 @@ export function LoginPage({ embedded = false, onSwitchToSignup }: LoginPageProps
           </div>
 
           {!showReset && (
-            <>
-              <button
-                type="button"
-                onClick={handleGoogle}
-                disabled={isGoogleLoading}
-                className="btn-neon-secondary mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl text-sm font-semibold text-[#F1EFFA] disabled:opacity-60"
-              >
-                {isGoogleLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#27E6EC]" />
-                ) : (
-                  <span className="font-display font-bold text-[#27E6EC]">G</span>
-                )}
-                <span>Continue with Google</span>
-              </button>
-
-              <div className="my-5 flex items-center gap-3 text-[11px] text-[#8E89A8]">
-                <span className="h-px flex-1 bg-[#6F71A1]/22" />
-                <span>OR EMAIL</span>
-                <span className="h-px flex-1 bg-[#6F71A1]/22" />
-              </div>
-
-              <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
                 <FloatingInput
                   id="login-email"
                   label="Email Address"
@@ -207,8 +170,7 @@ export function LoginPage({ embedded = false, onSwitchToSignup }: LoginPageProps
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Login</span>}
                   {!isSubmitting && <ArrowRight className="h-4 w-4" />}
                 </button>
-              </form>
-            </>
+            </form>
           )}
 
           {showReset && (

@@ -15,7 +15,7 @@ interface SignUpPageProps {
 }
 
 export function SignUpPage({ embedded = false, onSwitchToLogin }: SignUpPageProps) {
-  const { loginWithGoogle, signUpWithEmail } = useAuth();
+  const { signUpWithEmail } = useAuth();
   const { notify } = useToast();
   const { navigate } = useRouter();
   const { playClick } = useSound();
@@ -29,7 +29,6 @@ export function SignUpPage({ embedded = false, onSwitchToLogin }: SignUpPageProp
 
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const checks = useMemo(
     () => [
@@ -40,21 +39,6 @@ export function SignUpPage({ embedded = false, onSwitchToLogin }: SignUpPageProp
     ],
     [password]
   );
-
-  const handleGoogle = async () => {
-    playClick();
-    setError(null);
-    setIsGoogleLoading(true);
-    try {
-      await loginWithGoogle();
-      notify('Account ready! Welcome to NEUROPLAY.', 'success');
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -129,27 +113,7 @@ export function SignUpPage({ embedded = false, onSwitchToLogin }: SignUpPageProp
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={isGoogleLoading}
-            className="btn-neon-secondary mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl text-sm font-semibold text-[#F1EFFA] disabled:opacity-60"
-          >
-            {isGoogleLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#27E6EC]" />
-            ) : (
-              <span className="font-display font-bold text-[#27E6EC]">G</span>
-            )}
-            <span>Continue with Google</span>
-          </button>
-
-          <div className="my-5 flex items-center gap-3 text-[11px] text-[#8E89A8]">
-            <span className="h-px flex-1 bg-[#6F71A1]/22" />
-            <span>OR REGISTER WITH EMAIL</span>
-            <span className="h-px flex-1 bg-[#6F71A1]/22" />
-          </div>
-
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FloatingInput
                 id="su-name"

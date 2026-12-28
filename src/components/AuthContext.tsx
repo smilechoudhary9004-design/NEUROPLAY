@@ -95,7 +95,7 @@ function formatAuthError(error: unknown): string {
       : 'this domain';
 
   if (code === 'auth/operation-not-allowed') {
-    return `Email/Password sign-in is disabled for the connected Firebase project${projectLabel}. Enable Email/Password in Firebase Console → Authentication → Sign-in method for that exact project, or continue with Google.`;
+    return `Email/Password sign-in is disabled for the connected Firebase project${projectLabel}. Enable Email/Password in Firebase Console → Authentication → Sign-in method for that exact project.`;
   }
   if (code === 'auth/unauthorized-domain') {
     return `This domain (${hostname}) is not authorized in Firebase project${projectLabel}. Add it under Firebase Console → Authentication → Settings → Authorized domains.`;
