@@ -33,7 +33,47 @@ const PUBLIC_INFO_ROUTES = new Set(['/about', '/contact', '/terms', '/privacy'])
 
 function AppRoutes() {
   const { path } = useRouter();
-  const { profile, isReady, justAuthenticated, clearJustAuthenticated } = useAuth();
+  const {
+    firebaseUser,
+    profile,
+    profileError,
+    isConfigured,
+    missingEnvVars,
+    isReady,
+    justAuthenticated,
+    clearJustAuthenticated,
+    refreshProfile,
+    signOut,
+  } = useAuth();
+
+  if (!isConfigured) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#06040C] px-5 py-12 text-[#F1EFFA]">
+        <div
+          className="glass-panel w-full max-w-lg rounded-3xl p-8"
+          style={{ borderColor: 'rgba(155, 92, 246, 0.42)' }}
+        >
+          <h1 className="font-display text-2xl font-bold text-[#F1EFFA]">
+            Firebase Configuration Required
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#B5B2CE]">
+            NEUROPLAY is configured to connect strictly to your Firebase project via environment
+            variables (no fallback project is used). Please add the following missing variable
+            {missingEnvVars.length === 1 ? '' : 's'} to your build environment and rebuild:
+          </p>
+          <ul className="mt-4 space-y-2 rounded-2xl border border-[#6F71A1]/25 bg-[#0C071A]/70 p-4 font-mono text-xs text-[#27E6EC]">
+            {missingEnvVars.map((envName) => (
+              <li key={envName}>{envName}</li>
+            ))}
+          </ul>
+          <p className="mt-4 text-xs leading-relaxed text-[#A39FBD]">
+            Also confirm your server-side <code className="text-[#F1EFFA]">FIREBASE_PROJECT_ID</code>{' '}
+            matches <code className="text-[#F1EFFA]">VITE_FIREBASE_PROJECT_ID</code>.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isReady) {
     return (
@@ -45,6 +85,41 @@ function AppRoutes() {
   }
 
   const normalizedPath = path || '/';
+
+  // Surface a recovery panel if Firebase Auth succeeded but Firestore profile sync failed
+  if (firebaseUser && !profile && profileError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#06040C] px-5 py-12 text-[#F1EFFA]">
+        <div
+          className="glass-panel w-full max-w-md rounded-3xl p-8 text-center"
+          style={{ borderColor: 'rgba(155, 92, 246, 0.42)' }}
+        >
+          <h1 className="font-display text-2xl font-bold text-[#F1EFFA]">
+            Profile Sync Required
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#B5B2CE]">
+            {profileError}
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={() => void refreshProfile().catch(() => {})}
+              className="btn-neon-primary h-11 rounded-xl px-6 text-sm font-semibold text-[#F1EFFA]"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="btn-neon-secondary h-11 rounded-xl px-6 text-sm font-semibold text-[#F1EFFA]"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Unauthenticated experience: Welcome screen + Glass Shatter Login / Sign Up
   if (!profile) {

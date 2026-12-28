@@ -9,8 +9,16 @@ pages_build_output_dir = "dist"
 #   (leave Deploy command blank if using native Cloudflare Pages Git integration)
 #
 # Configure these variables in Cloudflare Dashboard -> Pages -> Settings -> Environment Variables
-# Public variable:
-#   FIREBASE_PROJECT_ID = "startup-tractor-r4flp"
+# Frontend (build-time) Firebase variables:
+#   VITE_FIREBASE_API_KEY
+#   VITE_FIREBASE_AUTH_DOMAIN
+#   VITE_FIREBASE_PROJECT_ID
+#   VITE_FIREBASE_STORAGE_BUCKET
+#   VITE_FIREBASE_MESSAGING_SENDER_ID
+#   VITE_FIREBASE_APP_ID
+#   VITE_FIREBASE_DATABASE_URL   (optional)
+# Server-side (Pages Functions) variable — must match VITE_FIREBASE_PROJECT_ID:
+#   FIREBASE_PROJECT_ID
 # Encrypted secrets (never commit values):
 #   LIVEKIT_URL         = "wss://your-project.livekit.cloud"
 #   LIVEKIT_API_KEY     = "your-livekit-api-key"

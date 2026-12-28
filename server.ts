@@ -415,18 +415,41 @@ async function startServer() {
 
   // Cached Google public JWKs for Firebase ID token verification
   let cachedJwks: { keys: Array<{ kid: string; kty: string; n: string; e: string }>; expiresAt: number } | null = null;
-  let resolvedProjectId = process.env.FIREBASE_PROJECT_ID?.trim() || '';
-  if (!resolvedProjectId) {
-    try {
-      const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-      if (fs.existsSync(cfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { projectId?: string };
-        resolvedProjectId = cfg.projectId?.trim() || '';
-      }
-    } catch {
-      resolvedProjectId = '';
-    }
+  const serverProjectId = process.env.FIREBASE_PROJECT_ID?.trim() || '';
+  const clientProjectId = process.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
+  const resolvedProjectId = serverProjectId || clientProjectId;
+  if (serverProjectId && clientProjectId && serverProjectId !== clientProjectId) {
+    console.warn(
+      `[NEUROPLAY] Firebase project mismatch: FIREBASE_PROJECT_ID (${serverProjectId}) !== VITE_FIREBASE_PROJECT_ID (${clientProjectId}).`
+    );
   }
+  if (!resolvedProjectId) {
+    console.warn(
+      '[NEUROPLAY] FIREBASE_PROJECT_ID is not set. Authenticated backend routes will reject tokens until configured.'
+    );
+  }
+
+  app.get('/api/config/status', (_req, res) => {
+    const requiredClientVars = [
+      'VITE_FIREBASE_API_KEY',
+      'VITE_FIREBASE_AUTH_DOMAIN',
+      'VITE_FIREBASE_PROJECT_ID',
+      'VITE_FIREBASE_STORAGE_BUCKET',
+      'VITE_FIREBASE_MESSAGING_SENDER_ID',
+      'VITE_FIREBASE_APP_ID',
+    ];
+    const missingClientVars = requiredClientVars.filter((key) => !process.env[key]?.trim());
+    res.json({
+      firebaseProjectIdSet: Boolean(serverProjectId),
+      firebaseProjectId: resolvedProjectId || null,
+      viteFirebaseProjectId: clientProjectId || null,
+      projectIdsMatch:
+        Boolean(serverProjectId && clientProjectId) && serverProjectId === clientProjectId,
+      missingClientVars,
+      missingServerVars: serverProjectId ? [] : ['FIREBASE_PROJECT_ID'],
+      hasDatabaseUrl: Boolean(process.env.VITE_FIREBASE_DATABASE_URL?.trim()),
+    });
+  });
 
   async function verifyFirebaseIdTokenNode(authHeader: string | undefined): Promise<string | null> {
     if (!resolvedProjectId || !authHeader || !authHeader.startsWith('Bearer ')) return null;

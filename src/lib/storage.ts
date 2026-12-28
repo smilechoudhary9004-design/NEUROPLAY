@@ -1,5 +1,5 @@
-import { getApp, getApps } from 'firebase/app';
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { isFirebaseConfigured, storage } from '@/src/lib/firebase';
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -19,13 +19,12 @@ export async function uploadImageAsset(params: {
   if (params.file.size > MAX_BYTES) {
     throw new Error('Image must be 2 MB or smaller.');
   }
-  if (getApps().length === 0) {
-    throw new Error('Firebase is not initialized.');
+  if (!isFirebaseConfigured || !storage) {
+    throw new Error('Firebase Storage is not configured. Check your VITE_FIREBASE_* environment variables.');
   }
 
   const ext = params.file.type === 'image/png' ? 'png' : params.file.type === 'image/webp' ? 'webp' : 'jpg';
   const safeId = params.entityId.replace(/[^a-zA-Z0-9_\-]/g, '');
-  const storage = getStorage(getApp());
   const fileRef = ref(storage, `${params.folder}/${safeId}_${Date.now()}.${ext}`);
 
   await uploadBytes(fileRef, params.file, { contentType: params.file.type });

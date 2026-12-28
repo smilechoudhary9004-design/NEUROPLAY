@@ -28,18 +28,25 @@ Copy `.env.example` for local development, or configure these in **Cloudflare Da
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `FIREBASE_PROJECT_ID` | Server / Cloudflare | Verifies Firebase ID tokens in `/api/voice/token`, `/api/rooms/validate`, and `/api/matches/score` |
+| `VITE_FIREBASE_API_KEY` | Frontend (build-time) | Firebase web app API key for your existing Firebase project |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Frontend (build-time) | Firebase Auth domain (`<project>.firebaseapp.com`) |
+| `VITE_FIREBASE_PROJECT_ID` | Frontend (build-time) | Your existing Firebase project ID |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Frontend (build-time) | Firebase Storage bucket |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Frontend (build-time) | Firebase messaging sender ID |
+| `VITE_FIREBASE_APP_ID` | Frontend (build-time) | Firebase web app ID |
 | `VITE_FIREBASE_DATABASE_URL` | Frontend (optional) | Enables Firebase Realtime Database `onDisconnect` presence |
+| `FIREBASE_PROJECT_ID` | Server / Cloudflare | Must match `VITE_FIREBASE_PROJECT_ID`; verifies Firebase ID tokens in `/api/voice/token`, `/api/rooms/validate`, and `/api/matches/score` |
 | `LIVEKIT_URL` | Server / Cloudflare Secret | LiveKit Cloud WebSocket URL (`wss://<project>.livekit.cloud`) |
 | `LIVEKIT_API_KEY` | Server / Cloudflare Secret | LiveKit API key (never exposed to browser) |
 | `LIVEKIT_API_SECRET` | Server / Cloudflare Secret | LiveKit API secret (never exposed to browser) |
 
 ## Firebase Setup
 
-1. Enable **Google** and (optionally) **Email/Password** in **Firebase Console → Authentication → Sign-in method**.
-2. Deploy `firestore.rules` to your Firestore database (already deployed for the provisioned AI Studio project).
-3. *(Optional)* Enable **Realtime Database** and set `VITE_FIREBASE_DATABASE_URL` for `onDisconnect` presence.
-4. *(Optional)* Enable **Firebase Storage** to support custom uploaded avatars/group banners alongside built-in geometric avatar presets.
+1. Enable **Google** and **Email/Password** in **Firebase Console → Authentication → Sign-in method** for your existing project.
+2. Add your deployed Cloudflare Pages domain (`*.pages.dev` or custom domain) under **Authentication → Settings → Authorized domains**.
+3. Deploy `firestore.rules` to your existing Firestore database (`firebase deploy --only firestore:rules --project <YOUR_PROJECT_ID>`).
+4. *(Optional)* Enable **Realtime Database** and set `VITE_FIREBASE_DATABASE_URL` for `onDisconnect` presence.
+5. *(Optional)* Enable **Firebase Storage** to support custom uploaded avatars/group banners alongside built-in geometric avatar presets.
 
 ## LiveKit Cloud Voice Setup
 
